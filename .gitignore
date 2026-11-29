@@ -1,0 +1,10 @@
+# Ambiente virtual
+.venv/
+
+# Arquivos temporários do Python
+__pycache__/
+*.pyc
+
+# Credenciais e configurações privadas
+.streamlit/secrets.toml
+.env
