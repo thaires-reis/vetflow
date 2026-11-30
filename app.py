@@ -1,6 +1,9 @@
 
 import streamlit as st
+
 from database import test_connection
+from pages.tutores import render_tutores
+
 
 # ==========================================
 # CONFIGURAÇÃO DA PÁGINA
@@ -13,266 +16,355 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# ==========================================
-# TESTE DE CONEXÃO COM O BANCO
-# ==========================================
-
-try:
-    test_connection()
-    st.success("Conexão com o banco de dados estabelecida!")
-except Exception as e:
-    st.error(f"Não foi possível conectar ao banco de dados: {e}")
-
 
 # ==========================================
-# IDENTIDADE VISUAL
+# ESTILO VISUAL
 # ==========================================
 
 st.markdown("""
-<style>
-    @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&display=swap');
+    <style>
 
-    html, body, [class*="css"] {
-        font-family: 'Nunito', sans-serif;
-    }
+        /* ======================================
+           FONTE
+        ====================================== */
 
-    .stApp {
-        background-color: #F7F9F7;
-    }
+        @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&display=swap');
 
-    [data-testid="stSidebar"] {
-        background-color: #EAF3ED;
-        border-right: 1px solid #DCE9DF;
-    }
+        html, body, [class*="css"] {
+            font-family: 'Nunito', sans-serif;
+        }
 
-    [data-testid="stSidebar"] * {
-        color: #345B4B;
-    }
 
-    .brand {
-        font-size: 27px;
-        font-weight: 800;
-        color: #397A62;
-        margin-bottom: 0;
-    }
+        /* ======================================
+           CORES GERAIS
+        ====================================== */
 
-    .subtitle {
-        color: #496657;
-        font-size: 13px;
-        margin-top: -5px;
-    }
+        .stApp {
+            background-color: #F7FAF8;
+            color: #34443D !important;
+        }
 
-    .welcome {
-        background: linear-gradient(120deg, #E5F2E9, #E7F0F7);
-        padding: 30px;
-        border-radius: 18px;
-        margin: 10px 0 25px 0;
-    }
+        [data-testid="stAppViewContainer"] {
+            background-color: #F7FAF8;
+            color: #34443D !important;
+        }
 
-    .welcome h2 {
-        color: #345B4B !important;
-        font-size: 27px;
-        font-weight: 800;
-        margin-bottom: 8px;
-    }
+        p, label, span, li, div {
+            color: inherit;
+        }
 
-    .welcome p {
-        color: #496657 !important;
-        font-size: 15px;
-        margin-bottom: 0;
-    }
+        .stMarkdown,
+        .stCaption {
+            color: #34443D !important;
+        }
 
-    .metric-card {
-        background-color: #FFFFFF;
-        padding: 20px;
-        border-radius: 15px;
-        border: 1px solid #E0E9E2;
-        box-shadow: 0 2px 8px rgba(50, 80, 60, 0.05);
-        min-height: 105px;
-    }
 
-    .metric-label {
-        color: #496657 !important;
-        font-size: 14px;
-        font-weight: 700;
-    }
+        /* ======================================
+           TÍTULOS
+        ====================================== */
 
-    .metric-value {
-        color: #2F604B !important;
-        font-size: 29px;
-        font-weight: 800;
-        margin-top: 5px;
-    }
+        h1, h2, h3, h4 {
+            color: #315C4C !important;
+            font-weight: 800 !important;
+        }
 
-    h1, h2, h3,
-    [data-testid="stMarkdownContainer"] h1,
-    [data-testid="stMarkdownContainer"] h2,
-    [data-testid="stMarkdownContainer"] h3 {
-        color: #345B4B !important;
-    }
 
-    [data-testid="stHeading"] {
-        color: #345B4B !important;
-    }
+        /* ======================================
+           MENU LATERAL
+        ====================================== */
 
-    [data-testid="stMarkdownContainer"] p {
-        color: #496657;
-    }
+        [data-testid="stSidebar"] {
+            background-color: #E8F3EE;
+        }
 
-    div.stButton > button {
-        background-color: #397A62;
-        color: #FFFFFF !important;
-        border-radius: 10px;
-        border: none;
-        padding: 10px 20px;
-        font-weight: 700;
-        transition: all 0.2s ease;
-    }
+        [data-testid="stSidebar"] * {
+            color: #315C4C !important;
+        }
 
-    div.stButton > button:hover {
-        background-color: #2F6651;
-        color: #FFFFFF !important;
-        border: none;
-        transform: translateY(-2px);
-    }
 
-    [data-testid="stAlert"] {
-        border-radius: 12px;
-    }
+        /* ======================================
+           RÓTULOS DOS CAMPOS
+        ====================================== */
 
-    hr {
-        border-color: #DCE9DF;
-    }
+        [data-testid="stWidgetLabel"] p {
+            color: #34443D !important;
+            font-size: 15px !important;
+            font-weight: 700 !important;
+            opacity: 1 !important;
+        }
 
-</style>
+        [data-testid="stWidgetLabel"] p strong {
+            color: #34443D !important;
+            font-weight: 800 !important;
+        }
+
+        [data-testid="stWidgetLabel"] {
+            opacity: 1 !important;
+        }
+
+
+        /* ======================================
+           INDICADORES DE VALIDAÇÃO
+        ====================================== */
+
+        [data-testid="stWidgetLabel"] p span {
+            opacity: 1 !important;
+            font-weight: 800 !important;
+        }
+
+
+        /* ======================================
+           CAMPOS DE TEXTO
+        ====================================== */
+
+        input,
+        textarea {
+            background-color: #FFFFFF !important;
+            color: #34443D !important;
+            font-family: 'Nunito', sans-serif !important;
+        }
+
+        input::placeholder,
+        textarea::placeholder {
+            color: #84948B !important;
+            opacity: 1 !important;
+        }
+
+
+        /* ======================================
+           CORREÇÃO DO AUTOPREENCHIMENTO DO CHROME
+        ====================================== */
+
+        input:-webkit-autofill,
+        input:-webkit-autofill:hover,
+        input:-webkit-autofill:focus,
+        input:-webkit-autofill:active,
+        textarea:-webkit-autofill,
+        textarea:-webkit-autofill:hover,
+        textarea:-webkit-autofill:focus,
+        textarea:-webkit-autofill:active {
+            -webkit-text-fill-color: #34443D !important;
+            -webkit-box-shadow: 0 0 0 1000px #FFFFFF inset !important;
+            box-shadow: 0 0 0 1000px #FFFFFF inset !important;
+            caret-color: #34443D !important;
+            transition: background-color 999999s ease-in-out 0s;
+        }
+
+
+        /* ======================================
+           TEXTOS AUXILIARES
+        ====================================== */
+
+        [data-testid="stTooltipIcon"] {
+            opacity: 0.8;
+        }
+
+        [data-testid="stCaptionContainer"] p {
+            color: #60746A !important;
+            font-size: 13px !important;
+        }
+
+
+        /* ======================================
+           MÉTRICAS
+        ====================================== */
+
+        div[data-testid="stMetric"] {
+            background-color: #FFFFFF;
+            border: 1px solid #E1EBE5;
+            padding: 15px;
+            border-radius: 12px;
+        }
+
+        div[data-testid="stMetric"] label,
+        div[data-testid="stMetric"] [data-testid="stMetricValue"] {
+            color: #315C4C !important;
+        }
+
+
+        /* ======================================
+           BOTÕES
+        ====================================== */
+
+        .stButton button {
+            font-family: 'Nunito', sans-serif !important;
+            font-weight: 700 !important;
+            border-radius: 8px;
+        }
+
+
+        /* ======================================
+           DIVISORES
+        ====================================== */
+
+        hr {
+            border-color: #DCE8E1 !important;
+        }
+
+
+        /* ======================================
+           EXPANSORES
+        ====================================== */
+
+        [data-testid="stExpander"] {
+            border: 1px solid #DCE8E1 !important;
+            border-radius: 10px !important;
+            background-color: #FFFFFF !important;
+            overflow: hidden;
+        }
+
+        [data-testid="stExpander"] details > summary {
+            background-color: #E8F3EE !important;
+            color: #315C4C !important;
+            font-weight: 800 !important;
+            opacity: 1 !important;
+        }
+
+        [data-testid="stExpander"] details > summary p,
+        [data-testid="stExpander"] details > summary span {
+            color: #315C4C !important;
+            font-weight: 800 !important;
+            opacity: 1 !important;
+        }
+
+        [data-testid="stExpander"] details > summary:hover {
+            background-color: #DCECE3 !important;
+        }
+
+        [data-testid="stExpander"] details[open] > summary {
+            border-bottom: 1px solid #DCE8E1 !important;
+        }
+
+        [data-testid="stExpander"] [data-testid="stExpanderDetails"] {
+            background-color: #FFFFFF !important;
+        }
+
+
+        /* ======================================
+           TABELAS
+        ====================================== */
+
+        [data-testid="stDataFrame"] {
+            border: 1px solid #E1EBE5;
+            border-radius: 10px;
+        }
+
+    </style>
 """, unsafe_allow_html=True)
+
+
+# ==========================================
+# VERIFICAÇÃO DA CONEXÃO
+# ==========================================
+
+conexao_ok = test_connection()
 
 
 # ==========================================
 # MENU LATERAL
 # ==========================================
 
-paginas = [
-    "🏠 Início",
-    "👥 Tutores",
-    "🐶 Animais",
-    "🩺 Veterinários",
-    "📅 Consultas",
-    "📋 Atendimentos"
-]
+st.sidebar.title("🐾 VetFlow")
 
-if "pagina" not in st.session_state:
-    st.session_state["pagina"] = "🏠 Início"
+st.sidebar.caption(
+    "Sistema de Gestão Veterinária"
+)
 
-with st.sidebar:
+st.sidebar.divider()
 
-    st.markdown(
-        '<p class="brand">🐾 VetFlow</p>',
-        unsafe_allow_html=True
+pagina = st.sidebar.radio(
+    "Navegação",
+    [
+        "🏠 Início",
+        "👥 Tutores",
+        "🐶 Animais",
+        "🩺 Veterinários",
+        "📅 Consultas",
+        "📋 Atendimentos"
+    ]
+)
+
+st.sidebar.divider()
+
+if conexao_ok:
+
+    st.sidebar.success(
+        "Banco de dados conectado"
     )
 
-    st.markdown(
-        '<p class="subtitle">Gestão veterinária com cuidado</p>',
-        unsafe_allow_html=True
+else:
+
+    st.sidebar.error(
+        "Banco de dados desconectado"
     )
-
-    st.divider()
-
-    st.markdown("### MENU PRINCIPAL")
-
-    pagina = st.radio(
-        "Navegação",
-        paginas,
-        key="pagina",
-        label_visibility="collapsed"
-    )
-
-    st.divider()
-
-    st.caption("VetFlow • Sistema de Gestão Veterinária")
-    st.caption("Versão 1.0")
 
 
 # ==========================================
-# TELA INICIAL
+# PÁGINA INICIAL
 # ==========================================
 
 if pagina == "🏠 Início":
 
-    st.markdown("""
-    <div class="welcome">
-        <h2>Olá! Seja bem-vindo ao VetFlow 🐾</h2>
-        <p>
-            Tudo o que sua clínica precisa para organizar a rotina
-            e cuidar melhor dos seus pacientes.
-        </p>
-    </div>
-    """, unsafe_allow_html=True)
+    st.title("Bem-vindo ao VetFlow! 🐾")
 
-    st.subheader("Visão geral")
+    st.write(
+        "Sistema de gestão para clínicas veterinárias."
+    )
 
-    col1, col2, col3, col4 = st.columns(4)
+    st.divider()
 
-    indicadores = [
-        (col1, "👥 Tutores cadastrados", "30"),
-        (col2, "🐶 Animais cadastrados", "60"),
-        (col3, "🩺 Veterinários", "10"),
-        (col4, "📅 Consultas registradas", "100")
-    ]
+    st.subheader("Painel de controle")
 
-    for coluna, titulo, valor in indicadores:
+    col1, col2, col3 = st.columns(3)
 
-        with coluna:
+    with col1:
 
-            st.markdown(f"""
-            <div class="metric-card">
-                <div class="metric-label">{titulo}</div>
-                <div class="metric-value">{valor}</div>
-            </div>
-            """, unsafe_allow_html=True)
+        st.metric(
+            "Sistema",
+            "Online"
+        )
 
-    st.write("")
+    with col2:
 
-    st.subheader("Acesso rápido")
+        st.metric(
+            "Banco de dados",
+            "Conectado" if conexao_ok else "Desconectado"
+        )
 
-    st.write("Escolha uma área para começar:")
+    with col3:
 
-    c1, c2, c3 = st.columns(3)
+        st.metric(
+            "Módulos",
+            "6"
+        )
 
-    with c1:
-        if st.button(
-            "👥 Gerenciar tutores",
-            use_container_width=True
-        ):
-            st.session_state["pagina"] = "👥 Tutores"
-            st.rerun()
-
-    with c2:
-        if st.button(
-            "🐶 Gerenciar animais",
-            use_container_width=True
-        ):
-            st.session_state["pagina"] = "🐶 Animais"
-            st.rerun()
-
-    with c3:
-        if st.button(
-            "📅 Consultas",
-            use_container_width=True
-        ):
-            st.session_state["pagina"] = "📅 Consultas"
-            st.rerun()
-
-    st.write("")
+    st.divider()
 
     st.info(
-        "Os indicadores desta primeira versão são demonstrativos. "
-        "Na próxima etapa, vamos conectá-los ao banco de dados."
+        "Selecione uma opção no menu lateral para começar."
     )
 
 
 # ==========================================
-# DEMAIS TELAS
+# GESTÃO DE TUTORES
+# ==========================================
+
+elif pagina == "👥 Tutores":
+
+    if conexao_ok:
+
+        render_tutores()
+
+    else:
+
+        st.error(
+            "Não foi possível acessar o banco de dados. "
+            "Verifique a conexão antes de continuar."
+        )
+
+
+# ==========================================
+# DEMAIS MÓDULOS
 # ==========================================
 
 else:
