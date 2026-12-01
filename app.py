@@ -5,6 +5,7 @@ from database import test_connection
 from pages.tutores import render_tutores
 from pages.animais import render_animais
 from pages.veterinarios import render_veterinarios
+from pages.consultas import render_consultas
 
 
 # ==========================================
@@ -196,6 +197,85 @@ st.markdown("""
 
 
         /* ======================================
+           OPÇÕES DE RADIO
+        ====================================== */
+
+        [data-testid="stRadio"] label,
+        [data-testid="stRadio"] label p,
+        [data-testid="stRadio"] label span {
+            color: #34443D !important;
+            opacity: 1 !important;
+        }
+
+        [data-testid="stRadio"] div[role="radiogroup"] {
+            color: #34443D !important;
+        }
+
+
+        /* ======================================
+           ABAS (TABS)
+        ====================================== */
+
+        /* Texto de todas as abas */
+        [data-testid="stTabs"] button[data-baseweb="tab"],
+        [data-testid="stTabs"] button[role="tab"] {
+            color: #315C4C !important;
+            -webkit-text-fill-color: #315C4C !important;
+            opacity: 1 !important;
+            font-weight: 800 !important;
+        }
+
+        /* Elementos internos das abas */
+        [data-testid="stTabs"] button[data-baseweb="tab"] *,
+        [data-testid="stTabs"] button[role="tab"] * {
+            color: #315C4C !important;
+            -webkit-text-fill-color: #315C4C !important;
+            opacity: 1 !important;
+            font-weight: 700 !important;
+        }
+
+        /* Texto das abas não selecionadas */
+        [data-testid="stTabs"] button[data-baseweb="tab"][aria-selected="false"],
+        [data-testid="stTabs"] button[role="tab"][aria-selected="false"] {
+            color: #315C4C !important;
+            -webkit-text-fill-color: #315C4C !important;
+            opacity: 1 !important;
+        }
+
+        [data-testid="stTabs"] button[data-baseweb="tab"][aria-selected="false"] *,
+        [data-testid="stTabs"] button[role="tab"][aria-selected="false"] * {
+            color: #315C4C !important;
+            -webkit-text-fill-color: #315C4C !important;
+            opacity: 1 !important;
+        }
+
+        /* Aba selecionada */
+        [data-testid="stTabs"] button[data-baseweb="tab"][aria-selected="true"],
+        [data-testid="stTabs"] button[role="tab"][aria-selected="true"] {
+            color: #244A3B !important;
+            -webkit-text-fill-color: #244A3B !important;
+            opacity: 1 !important;
+        }
+
+        [data-testid="stTabs"] button[data-baseweb="tab"][aria-selected="true"] *,
+        [data-testid="stTabs"] button[role="tab"][aria-selected="true"] * {
+            color: #244A3B !important;
+            -webkit-text-fill-color: #244A3B !important;
+            opacity: 1 !important;
+        }
+
+        /* Efeito ao passar o mouse */
+        [data-testid="stTabs"] button[data-baseweb="tab"]:hover,
+        [data-testid="stTabs"] button[data-baseweb="tab"]:hover *,
+        [data-testid="stTabs"] button[role="tab"]:hover,
+        [data-testid="stTabs"] button[role="tab"]:hover * {
+            color: #244A3B !important;
+            -webkit-text-fill-color: #244A3B !important;
+            opacity: 1 !important;
+        }
+
+
+        /* ======================================
            DIVISORES
         ====================================== */
 
@@ -289,16 +369,9 @@ pagina = st.sidebar.radio(
 st.sidebar.divider()
 
 if conexao_ok:
-
-    st.sidebar.success(
-        "Banco de dados conectado"
-    )
-
+    st.sidebar.success("Banco de dados conectado")
 else:
-
-    st.sidebar.error(
-        "Banco de dados desconectado"
-    )
+    st.sidebar.error("Banco de dados desconectado")
 
 
 # ==========================================
@@ -320,25 +393,16 @@ if pagina == "🏠 Início":
     col1, col2, col3 = st.columns(3)
 
     with col1:
-
-        st.metric(
-            "Sistema",
-            "Online"
-        )
+        st.metric("Sistema", "Online")
 
     with col2:
-
         st.metric(
             "Banco de dados",
             "Conectado" if conexao_ok else "Desconectado"
         )
 
     with col3:
-
-        st.metric(
-            "Módulos",
-            "6"
-        )
+        st.metric("Módulos", "6")
 
     st.divider()
 
@@ -354,11 +418,8 @@ if pagina == "🏠 Início":
 elif pagina == "👥 Tutores":
 
     if conexao_ok:
-
         render_tutores()
-
     else:
-
         st.error(
             "Não foi possível acessar o banco de dados. "
             "Verifique a conexão antes de continuar."
@@ -372,11 +433,8 @@ elif pagina == "👥 Tutores":
 elif pagina == "🐶 Animais":
 
     if conexao_ok:
-
         render_animais()
-
     else:
-
         st.error(
             "Não foi possível acessar o banco de dados. "
             "Verifique a conexão antes de continuar."
@@ -390,11 +448,23 @@ elif pagina == "🐶 Animais":
 elif pagina == "🩺 Veterinários":
 
     if conexao_ok:
-
         render_veterinarios()
-
     else:
+        st.error(
+            "Não foi possível acessar o banco de dados. "
+            "Verifique a conexão antes de continuar."
+        )
 
+
+# ==========================================
+# GESTÃO DE CONSULTAS
+# ==========================================
+
+elif pagina == "📅 Consultas":
+
+    if conexao_ok:
+        render_consultas()
+    else:
         st.error(
             "Não foi possível acessar o banco de dados. "
             "Verifique a conexão antes de continuar."
