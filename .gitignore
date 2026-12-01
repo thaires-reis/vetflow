@@ -8,3 +8,6 @@ __pycache__/
 # Credenciais e configurações privadas
 .streamlit/secrets.toml
 .env
+
+# Fotos dos animais
+uploads/

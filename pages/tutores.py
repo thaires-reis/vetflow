@@ -343,16 +343,75 @@ def aplicar_estilo_campo_invalido(chaves):
 
 
 # ==========================================
+# VALIDAR IDENTIFICADOR DO TUTOR
+# ==========================================
+
+def obter_id_tutor_valido(valor):
+
+    # Não aceita valores booleanos como identificadores.
+    if isinstance(valor, bool):
+        return None
+
+    # Identificador numérico recebido normalmente do selectbox.
+    if isinstance(valor, int):
+        return valor
+
+    # Aceita somente texto formado exclusivamente por números.
+    # Exemplo: "1" pode ser convertido para 1.
+    if isinstance(valor, str) and valor.isdigit():
+        return int(valor)
+
+    # Qualquer outro valor é considerado inválido.
+    return None
+
+
+# ==========================================
 # CARREGAR DADOS DO TUTOR PARA EDIÇÃO
 # ==========================================
 
 def carregar_tutor_edicao():
 
-    tutor_id = st.session_state.get(
-        "editar_tutor_selecionado"
+    tutor_id = obter_id_tutor_valido(
+        st.session_state.get("editar_tutor_selecionado")
     )
 
+    # Impede que nomes ou textos exibidos no selectbox
+    # sejam enviados para a consulta SQL.
+
     if tutor_id is None:
+
+        st.session_state.pop(
+            "editar_tutor_selecionado", None
+        )
+
+        st.session_state.pop(
+            "editar_tutor_carregado_id", None
+        )
+
+        st.session_state.pop(
+            "editar_tutor_nome", None
+        )
+
+        st.session_state.pop(
+            "editar_tutor_cpf", None
+        )
+
+        st.session_state.pop(
+            "editar_tutor_telefone", None
+        )
+
+        st.session_state.pop(
+            "editar_tutor_tipo_telefone", None
+        )
+
+        st.session_state.pop(
+            "editar_tutor_email", None
+        )
+
+        st.session_state.pop(
+            "editar_tutor_endereco", None
+        )
+
         return
 
     try:
@@ -415,9 +474,31 @@ def carregar_tutor_edicao():
 
             st.session_state["editar_tutor_carregado_id"] = tutor_id
 
+            st.session_state.pop(
+                "erro_carregar_edicao", None
+            )
+
+        else:
+
+            st.session_state.pop(
+                "editar_tutor_selecionado", None
+            )
+
+            st.session_state.pop(
+                "editar_tutor_carregado_id", None
+            )
+
+            st.session_state["erro_carregar_edicao"] = (
+                "O tutor selecionado não foi encontrado."
+            )
+
     except Exception as erro:
 
         st.session_state["erro_carregar_edicao"] = str(erro)
+
+        st.session_state.pop(
+            "editar_tutor_carregado_id", None
+        )
 
 
 # ==========================================
@@ -715,11 +796,15 @@ def render_tutores():
 
                 try:
 
+                    cadastro_realizado = False
+                    cpf_existente = False
+
+                    # A transação é aberta e encerrada neste bloco.
                     with get_engine().begin() as connection:
 
                         if cpf_numeros:
 
-                            cpf_existente = connection.execute(
+                            resultado_cpf = connection.execute(
                                 text("""
                                     SELECT id_tutor
                                     FROM tutores
@@ -728,18 +813,11 @@ def render_tutores():
                                 {"cpf": cpf_numeros}
                             ).first()
 
-                        else:
-
-                            cpf_existente = None
-
-                        if cpf_existente:
-
-                            st.error(
-                                "Já existe um tutor cadastrado "
-                                "com esse CPF."
+                            cpf_existente = (
+                                resultado_cpf is not None
                             )
 
-                        else:
+                        if not cpf_existente:
 
                             connection.execute(
                                 text("""
@@ -769,22 +847,36 @@ def render_tutores():
                                 }
                             )
 
-                            st.session_state[
-                                "tutor_cadastrado"
-                            ] = True
+                            cadastro_realizado = True
 
-                            for chave in [
-                                "novo_tutor_nome",
-                                "novo_tutor_cpf",
-                                "novo_tutor_telefone",
-                                "novo_tutor_tipo_telefone",
-                                "novo_tutor_email",
-                                "novo_tutor_endereco"
-                            ]:
+                    # A transação já foi encerrada e confirmada.
+                    # Agora podemos atualizar a interface.
 
-                                st.session_state.pop(chave, None)
+                    if cpf_existente:
 
-                            st.rerun()
+                        st.error(
+                            "Já existe um tutor cadastrado "
+                            "com esse CPF."
+                        )
+
+                    elif cadastro_realizado:
+
+                        st.session_state[
+                            "tutor_cadastrado"
+                        ] = True
+
+                        for chave in [
+                            "novo_tutor_nome",
+                            "novo_tutor_cpf",
+                            "novo_tutor_telefone",
+                            "novo_tutor_tipo_telefone",
+                            "novo_tutor_email",
+                            "novo_tutor_endereco"
+                        ]:
+
+                            st.session_state.pop(chave, None)
+
+                        st.rerun()
 
                 except IntegrityError:
 
@@ -933,6 +1025,56 @@ def render_tutores():
             for tutor in tutores_edicao
         }
 
+        # ==========================================
+        # PROTEÇÃO CONTRA SELEÇÃO ANTIGA OU INVÁLIDA
+        # ==========================================
+
+        selecao_atual = st.session_state.get(
+            "editar_tutor_selecionado"
+        )
+
+        selecao_id = obter_id_tutor_valido(selecao_atual)
+
+        if (
+            selecao_atual is not None
+            and (
+                selecao_id is None
+                or selecao_id not in opcoes_tutores
+            )
+        ):
+
+            st.session_state.pop(
+                "editar_tutor_selecionado", None
+            )
+
+            st.session_state.pop(
+                "editar_tutor_carregado_id", None
+            )
+
+            st.session_state.pop(
+                "editar_tutor_nome", None
+            )
+
+            st.session_state.pop(
+                "editar_tutor_cpf", None
+            )
+
+            st.session_state.pop(
+                "editar_tutor_telefone", None
+            )
+
+            st.session_state.pop(
+                "editar_tutor_tipo_telefone", None
+            )
+
+            st.session_state.pop(
+                "editar_tutor_email", None
+            )
+
+            st.session_state.pop(
+                "editar_tutor_endereco", None
+            )
+
         if not tutores_edicao:
 
             st.info(
@@ -962,8 +1104,10 @@ def render_tutores():
 
             st.session_state.pop("erro_carregar_edicao", None)
 
-        tutor_selecionado = st.session_state.get(
-            "editar_tutor_selecionado"
+        # Obtém novamente o ID e valida antes de continuar.
+
+        tutor_selecionado = obter_id_tutor_valido(
+            st.session_state.get("editar_tutor_selecionado")
         )
 
         # FORMULÁRIO DE EDIÇÃO
@@ -1302,95 +1446,111 @@ def render_tutores():
                             atualizacao_realizada = False
                             cpf_duplicado = False
 
-                            # A transação começa aqui.
+                            # Confirma que o identificador é válido
+                            # antes de executar qualquer consulta SQL.
 
-                            with get_engine().begin() as connection:
+                            id_para_atualizar = obter_id_tutor_valido(
+                                tutor_selecionado
+                            )
 
-                                if cpf_edicao_numeros:
-
-                                    cpf_existente = connection.execute(
-                                        text("""
-                                            SELECT id_tutor
-                                            FROM tutores
-                                            WHERE cpf = :cpf
-                                            AND id_tutor <> :id
-                                        """),
-                                        {
-                                            "cpf": cpf_edicao_numeros,
-                                            "id": tutor_selecionado
-                                        }
-                                    ).first()
-
-                                else:
-
-                                    cpf_existente = None
-
-                                if cpf_existente:
-
-                                    cpf_duplicado = True
-
-                                else:
-
-                                    resultado_update = connection.execute(
-                                        text("""
-                                            UPDATE tutores
-                                            SET
-                                                nome = :nome,
-                                                cpf = :cpf,
-                                                telefone = :telefone,
-                                                email = :email,
-                                                endereco = :endereco
-                                            WHERE id_tutor = :id
-                                        """),
-                                        {
-                                            "nome": nome_edicao_limpo,
-                                            "cpf": (
-                                                cpf_edicao_numeros or None
-                                            ),
-                                            "telefone": formatar_telefone(
-                                                telefone_edicao_numeros
-                                            ),
-                                            "email": (
-                                                email_edicao_limpo or None
-                                            ),
-                                            "endereco": (
-                                                endereco_edicao_limpo or None
-                                            ),
-                                            "id": tutor_selecionado
-                                        }
-                                    )
-
-                                    atualizacao_realizada = (
-                                        resultado_update.rowcount == 1
-                                    )
-
-                            # A transação já foi concluída.
-                            # Agora podemos atualizar a interface.
-
-                            if cpf_duplicado:
+                            if id_para_atualizar is None:
 
                                 st.error(
-                                    "Este CPF já está cadastrado "
-                                    "para outro tutor."
+                                    "A seleção do tutor é inválida. "
+                                    "Selecione novamente o tutor."
                                 )
-
-                            elif atualizacao_realizada:
-
-                                st.session_state[
-                                    "tutor_editado"
-                                ] = True
-
-                                limpar_tutor_edicao()
-
-                                st.rerun()
 
                             else:
 
-                                st.error(
-                                    "Nenhum registro foi atualizado. "
-                                    "Verifique se o tutor ainda existe "
-                                    "no banco de dados."
-                                )
+                                # A transação começa aqui.
+
+                                with get_engine().begin() as connection:
+
+                                    if cpf_edicao_numeros:
+
+                                        cpf_existente = connection.execute(
+                                            text("""
+                                                SELECT id_tutor
+                                                FROM tutores
+                                                WHERE cpf = :cpf
+                                                AND id_tutor <> :id
+                                            """),
+                                            {
+                                                "cpf": cpf_edicao_numeros,
+                                                "id": id_para_atualizar
+                                            }
+                                        ).first()
+
+                                    else:
+
+                                        cpf_existente = None
+
+                                    if cpf_existente:
+
+                                        cpf_duplicado = True
+
+                                    else:
+
+                                        resultado_update = connection.execute(
+                                            text("""
+                                                UPDATE tutores
+                                                SET
+                                                    nome = :nome,
+                                                    cpf = :cpf,
+                                                    telefone = :telefone,
+                                                    email = :email,
+                                                    endereco = :endereco
+                                                WHERE id_tutor = :id
+                                            """),
+                                            {
+                                                "nome": nome_edicao_limpo,
+                                                "cpf": (
+                                                    cpf_edicao_numeros or None
+                                                ),
+                                                "telefone": formatar_telefone(
+                                                    telefone_edicao_numeros
+                                                ),
+                                                "email": (
+                                                    email_edicao_limpo or None
+                                                ),
+                                                "endereco": (
+                                                    endereco_edicao_limpo or None
+                                                ),
+                                                "id": id_para_atualizar
+                                            }
+                                        )
+
+                                        atualizacao_realizada = (
+                                            resultado_update.rowcount == 1
+                                        )
+
+                                # A transação já foi concluída.
+                                # Agora podemos atualizar a interface.
+
+                                if cpf_duplicado:
+
+                                    st.error(
+                                        "Este CPF já está cadastrado "
+                                        "para outro tutor."
+                                    )
+
+                                elif atualizacao_realizada:
+
+                                    st.session_state[
+                                        "tutor_editado"
+                                    ] = True
+
+                                    limpar_tutor_edicao()
+
+                                    st.rerun()
+
+                                else:
+
+                                    st.error(
+                                        "Nenhum registro foi atualizado. "
+                                        "Verifique se o tutor ainda existe "
+                                        "no banco de dados."
+                                    )
 
                         except IntegrityError:
 

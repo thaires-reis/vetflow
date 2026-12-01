@@ -3,6 +3,8 @@ import streamlit as st
 
 from database import test_connection
 from pages.tutores import render_tutores
+from pages.animais import render_animais
+from pages.veterinarios import render_veterinarios
 
 
 # ==========================================
@@ -354,6 +356,42 @@ elif pagina == "👥 Tutores":
     if conexao_ok:
 
         render_tutores()
+
+    else:
+
+        st.error(
+            "Não foi possível acessar o banco de dados. "
+            "Verifique a conexão antes de continuar."
+        )
+
+
+# ==========================================
+# GESTÃO DE ANIMAIS
+# ==========================================
+
+elif pagina == "🐶 Animais":
+
+    if conexao_ok:
+
+        render_animais()
+
+    else:
+
+        st.error(
+            "Não foi possível acessar o banco de dados. "
+            "Verifique a conexão antes de continuar."
+        )
+
+
+# ==========================================
+# GESTÃO DE VETERINÁRIOS
+# ==========================================
+
+elif pagina == "🩺 Veterinários":
+
+    if conexao_ok:
+
+        render_veterinarios()
 
     else:
 
