@@ -584,6 +584,56 @@ def carregar_animal(animal_id):
 
 
 # ==========================================
+# HISTÓRICO CLÍNICO DO ANIMAL
+# ==========================================
+
+def carregar_historico_clinico(animal_id):
+
+    with get_engine().connect() as connection:
+
+        resultado = connection.execute(
+            text("""
+                SELECT
+                    c.id_consulta,
+                    c.tipo_consulta,
+                    c.data_hora,
+                    c.data_realizada,
+                    c.data_cancelamento,
+                    c.status,
+                    c.motivo,
+                    v.nome AS nome_veterinario,
+                    t.nome AS nome_tutor,
+                    at.data_registro,
+                    at.diagnostico,
+                    at.procedimentos,
+                    at.observacoes
+                FROM consultas c
+                INNER JOIN veterinarios v
+                    ON v.id_veterinario = c.id_veterinario
+                INNER JOIN animais a
+                    ON a.id_animal = c.id_animal
+                INNER JOIN tutores t
+                    ON t.id_tutor = a.id_tutor
+                LEFT JOIN atendimentos at
+                    ON at.id_consulta = c.id_consulta
+                WHERE c.id_animal = :id_animal
+                ORDER BY c.data_hora DESC, c.id_consulta DESC
+            """),
+            {"id_animal": animal_id}
+        ).mappings().all()
+
+    return resultado
+
+
+def formatar_data_hora(valor):
+
+    if valor is None or pd.isna(valor):
+        return "Não informado"
+
+    return pd.to_datetime(valor).strftime("%d/%m/%Y às %H:%M")
+
+
+# ==========================================
 # LISTA DE ANIMAIS
 # ==========================================
 
@@ -1172,8 +1222,8 @@ def render_animais():
     st.subheader("🔎 Pesquisar animais")
 
     busca = st.text_input(
-        "Digite o nome do animal, espécie, raça ou tutor",
-        placeholder="Ex.: Mel, Canina, Labrador ou Maria",
+        "Digite o nome do animal, espécie, raça, nome ou CPF do tutor",
+        placeholder="Ex.: Mel, Canina, Labrador, Maria ou CPF do tutor",
         key="pesquisa_animais"
     )
 
@@ -1222,6 +1272,7 @@ def render_animais():
                         OR COALESCE(a.outra_especie, '') ILIKE :busca
                         OR COALESCE(a.raca, '') ILIKE :busca
                         OR t.nome ILIKE :busca
+                        OR COALESCE(t.cpf, '') ILIKE :busca
                     ORDER BY a.nome
                 """),
                 {
@@ -1300,6 +1351,112 @@ def render_animais():
             )
 
             if animal:
+
+                # ======================================
+                # HISTÓRICO CLÍNICO
+                # ======================================
+
+                st.markdown("### 🩺 Histórico clínico")
+
+                historico = carregar_historico_clinico(animal_id)
+
+                if not historico:
+
+                    st.info(
+                        "Este animal ainda não possui consultas registradas."
+                    )
+
+                else:
+
+                    st.caption(
+                        f"{len(historico)} consulta(s) encontrada(s) "
+                        "para este animal."
+                    )
+
+                    for registro in historico:
+
+                        status = (registro["status"] or "").upper()
+                        data_agendada = formatar_data_hora(
+                            registro["data_hora"]
+                        )
+
+                        with st.expander(
+                            f"Consulta #{registro['id_consulta']} — "
+                            f"{status} — {data_agendada}",
+                            expanded=False
+                        ):
+
+                            coluna_data, coluna_status = st.columns(2)
+
+                            with coluna_data:
+                                st.write("**Data agendada**")
+                                st.write(data_agendada)
+
+                            with coluna_status:
+                                st.write("**Status**")
+                                st.write(status or "Não informado")
+
+                            coluna_tutor, coluna_veterinario = st.columns(2)
+
+                            with coluna_tutor:
+                                st.write("**Tutor responsável**")
+                                st.write(
+                                    registro["nome_tutor"] or "Não informado"
+                                )
+
+                            with coluna_veterinario:
+                                st.write("**Veterinário**")
+                                st.write(
+                                    registro["nome_veterinario"]
+                                    or "Não informado"
+                                )
+
+                            st.write("**Tipo de consulta**")
+                            st.write(
+                                registro["tipo_consulta"]
+                                or "Não informado"
+                            )
+
+                            if registro["motivo"]:
+                                st.write("**Motivo da consulta**")
+                                st.write(registro["motivo"])
+
+                            if status == "REALIZADA":
+                                st.write("**Data de realização**")
+                                st.write(
+                                    formatar_data_hora(
+                                        registro["data_realizada"]
+                                    )
+                                )
+
+                            elif status == "CANCELADA":
+                                st.write("**Data do cancelamento**")
+                                st.write(
+                                    formatar_data_hora(
+                                        registro["data_cancelamento"]
+                                    )
+                                )
+
+                            st.divider()
+                            st.write("**Diagnóstico**")
+                            st.write(
+                                registro["diagnostico"]
+                                or "Não informado"
+                            )
+
+                            st.write("**Procedimentos**")
+                            st.write(
+                                registro["procedimentos"]
+                                or "Não informado"
+                            )
+
+                            st.write("**Observações clínicas**")
+                            st.write(
+                                registro["observacoes"]
+                                or "Não informado"
+                            )
+
+                st.divider()
 
                 st.markdown(
                     "#### Cadastro e identificação"

@@ -122,6 +122,8 @@ def carregar_consultas():
             c.id_consulta,
             c.id_consulta_origem,
             c.data_hora,
+            c.data_realizada,
+            c.data_cancelamento,
             c.tipo_consulta,
             c.status,
             c.motivo,
@@ -186,6 +188,14 @@ def formatar_consulta_origem(consulta):
         f"Consulta #{consulta['id_consulta']} - "
         f"{data_formatada} - {descricao[:60]}"
     )
+
+
+def formatar_data_hora(valor):
+
+    if valor is None:
+        return "Não registrada."
+
+    return valor.strftime("%d/%m/%Y às %H:%M")
 
 
 # ==========================================
@@ -463,52 +473,6 @@ def atualizar_consulta(
 
 
 # ==========================================
-# FINALIZAÇÃO DE CONSULTA
-# ==========================================
-
-def finalizar_consulta(id_consulta):
-
-    try:
-
-        with get_engine().begin() as conexao:
-
-            consulta = conexao.execute(
-                text("""
-                    SELECT
-                        id_consulta,
-                        status
-                    FROM consultas
-                    WHERE id_consulta = :id_consulta
-                    FOR UPDATE
-                """),
-                {"id_consulta": id_consulta}
-            ).mappings().first()
-
-            if consulta is None:
-                return False, "Consulta não encontrada."
-
-            if consulta["status"] != "AGENDADA":
-                return False, (
-                    "Somente consultas agendadas podem ser finalizadas."
-                )
-
-            conexao.execute(
-                text("""
-                    UPDATE consultas
-                    SET status = 'REALIZADA'
-                    WHERE id_consulta = :id_consulta
-                """),
-                {"id_consulta": id_consulta}
-            )
-
-        return True, "Consulta finalizada com sucesso!"
-
-    except SQLAlchemyError as erro:
-
-        return False, f"Erro ao finalizar consulta: {erro}"
-
-
-# ==========================================
 # CANCELAMENTO DE CONSULTA
 # ==========================================
 
@@ -541,7 +505,10 @@ def cancelar_consulta(id_consulta):
             conexao.execute(
                 text("""
                     UPDATE consultas
-                    SET status = 'CANCELADA'
+                    SET
+                        status = 'CANCELADA',
+                        data_cancelamento = CURRENT_TIMESTAMP,
+                        data_realizada = NULL
                     WHERE id_consulta = :id_consulta
                 """),
                 {"id_consulta": id_consulta}
@@ -833,7 +800,7 @@ def render_agenda():
         st.write(f"#{consulta['id_consulta']}")
 
     with col2:
-        st.write("**Data**")
+        st.write("**Data agendada**")
         st.write(consulta["data_hora"].strftime("%d/%m/%Y"))
 
     with col3:
@@ -869,6 +836,14 @@ def render_agenda():
     with col2:
         st.write("**Status**")
         st.write(consulta["status"].capitalize())
+
+    if consulta["status"] == "REALIZADA":
+        st.write("**Data de realização**")
+        st.write(formatar_data_hora(consulta["data_realizada"]))
+
+    elif consulta["status"] == "CANCELADA":
+        st.write("**Data de cancelamento**")
+        st.write(formatar_data_hora(consulta["data_cancelamento"]))
 
     st.write("**Motivo**")
     st.write(consulta["motivo"] or "Não informado.")
@@ -906,94 +881,19 @@ def render_agenda():
 
     if consulta["status"] == "AGENDADA":
 
-        chave_finalizacao = (
-            f"confirmar_finalizacao_{id_consulta_selecionada}"
-        )
-
         chave_cancelamento = (
             f"confirmar_cancelamento_{id_consulta_selecionada}"
         )
 
-        col1, col2 = st.columns(2)
+        if st.button(
+            "Cancelar consulta",
+            type="secondary",
+            use_container_width=True,
+            key=f"botao_cancelar_{id_consulta_selecionada}"
+        ):
 
-        with col1:
-
-            if st.button(
-                "Finalizar consulta",
-                type="primary",
-                use_container_width=True,
-                key=f"botao_finalizar_{id_consulta_selecionada}"
-            ):
-
-                st.session_state[chave_finalizacao] = True
-                st.session_state[chave_cancelamento] = False
-                st.rerun()
-
-        with col2:
-
-            if st.button(
-                "Cancelar consulta",
-                type="secondary",
-                use_container_width=True,
-                key=f"botao_cancelar_{id_consulta_selecionada}"
-            ):
-
-                st.session_state[chave_cancelamento] = True
-                st.session_state[chave_finalizacao] = False
-                st.rerun()
-
-        # ----------------------------------
-        # CONFIRMAÇÃO DE FINALIZAÇÃO
-        # ----------------------------------
-
-        if st.session_state.get(chave_finalizacao, False):
-
-            st.warning(
-                "Tem certeza de que deseja finalizar esta consulta? "
-                "Após a confirmação, ela não poderá mais ser editada."
-            )
-
-            col1, col2 = st.columns(2)
-
-            with col1:
-
-                if st.button(
-                    "Sim, finalizar consulta",
-                    type="primary",
-                    use_container_width=True,
-                    key=f"confirmar_sim_finalizar_{id_consulta_selecionada}"
-                ):
-
-                    sucesso, mensagem = finalizar_consulta(
-                        id_consulta_selecionada
-                    )
-
-                    st.session_state[chave_finalizacao] = False
-
-                    if sucesso:
-
-                        st.session_state[
-                            "consulta_finalizacao_sucesso"
-                        ] = mensagem
-
-                    else:
-
-                        st.session_state[
-                            "consulta_finalizacao_erro"
-                        ] = mensagem
-
-                    st.rerun()
-
-            with col2:
-
-                if st.button(
-                    "Não, voltar",
-                    use_container_width=True,
-                    key=f"confirmar_nao_finalizar_{id_consulta_selecionada}"
-                ):
-
-                    st.session_state[chave_finalizacao] = False
-                    st.rerun()
+            st.session_state[chave_cancelamento] = True
+            st.rerun()
 
         # ----------------------------------
         # CONFIRMAÇÃO DE CANCELAMENTO
@@ -1050,7 +950,9 @@ def render_agenda():
 
     elif consulta["status"] == "REALIZADA":
 
-        st.success("Esta consulta já foi realizada.")
+        st.success(
+            "Esta consulta foi realizada por meio do registro de atendimento."
+        )
 
     else:
 
@@ -1059,22 +961,6 @@ def render_agenda():
     # --------------------------------------
     # MENSAGENS DE RESULTADO
     # --------------------------------------
-
-    if st.session_state.get("consulta_finalizacao_sucesso"):
-
-        st.success(
-            st.session_state["consulta_finalizacao_sucesso"]
-        )
-
-        del st.session_state["consulta_finalizacao_sucesso"]
-
-    if st.session_state.get("consulta_finalizacao_erro"):
-
-        st.error(
-            st.session_state["consulta_finalizacao_erro"]
-        )
-
-        del st.session_state["consulta_finalizacao_erro"]
 
     if st.session_state.get("consulta_cancelamento_sucesso"):
 
@@ -1615,6 +1501,8 @@ def render_consultas():
         - Um animal não pode possuir duas consultas no mesmo horário.
         - Consultas canceladas não bloqueiam novos agendamentos.
 
-        **Status inicial**
+        **Status**
         - Toda consulta nova começa como `AGENDADA`.
+        - A consulta passa para `REALIZADA` quando um atendimento é registrado.
+        - O cancelamento registra automaticamente a data e o horário.
         """)

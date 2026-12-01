@@ -6,6 +6,7 @@ from pages.tutores import render_tutores
 from pages.animais import render_animais
 from pages.veterinarios import render_veterinarios
 from pages.consultas import render_consultas
+from pages.atendimentos import render_atendimentos
 
 
 # ==========================================
@@ -135,6 +136,25 @@ st.markdown("""
 
 
         /* ======================================
+           CAMPOS DESABILITADOS / SOMENTE LEITURA
+        ====================================== */
+
+        div[data-testid="stTextInput"] input:disabled {
+            color: #34443D !important;
+            -webkit-text-fill-color: #34443D !important;
+            opacity: 1 !important;
+            background-color: #F1F6F3 !important;
+            cursor: not-allowed;
+        }
+
+        div[data-testid="stTextInput"] input:disabled::placeholder {
+            color: #84948B !important;
+            -webkit-text-fill-color: #84948B !important;
+            opacity: 1 !important;
+        }
+
+
+        /* ======================================
            CORREÇÃO DO AUTOPREENCHIMENTO DO CHROME
         ====================================== */
 
@@ -216,7 +236,6 @@ st.markdown("""
            ABAS (TABS)
         ====================================== */
 
-        /* Texto de todas as abas */
         [data-testid="stTabs"] button[data-baseweb="tab"],
         [data-testid="stTabs"] button[role="tab"] {
             color: #315C4C !important;
@@ -225,7 +244,6 @@ st.markdown("""
             font-weight: 800 !important;
         }
 
-        /* Elementos internos das abas */
         [data-testid="stTabs"] button[data-baseweb="tab"] *,
         [data-testid="stTabs"] button[role="tab"] * {
             color: #315C4C !important;
@@ -234,7 +252,6 @@ st.markdown("""
             font-weight: 700 !important;
         }
 
-        /* Texto das abas não selecionadas */
         [data-testid="stTabs"] button[data-baseweb="tab"][aria-selected="false"],
         [data-testid="stTabs"] button[role="tab"][aria-selected="false"] {
             color: #315C4C !important;
@@ -249,7 +266,6 @@ st.markdown("""
             opacity: 1 !important;
         }
 
-        /* Aba selecionada */
         [data-testid="stTabs"] button[data-baseweb="tab"][aria-selected="true"],
         [data-testid="stTabs"] button[role="tab"][aria-selected="true"] {
             color: #244A3B !important;
@@ -264,7 +280,6 @@ st.markdown("""
             opacity: 1 !important;
         }
 
-        /* Efeito ao passar o mouse */
         [data-testid="stTabs"] button[data-baseweb="tab"]:hover,
         [data-testid="stTabs"] button[data-baseweb="tab"]:hover *,
         [data-testid="stTabs"] button[role="tab"]:hover,
@@ -464,6 +479,21 @@ elif pagina == "📅 Consultas":
 
     if conexao_ok:
         render_consultas()
+    else:
+        st.error(
+            "Não foi possível acessar o banco de dados. "
+            "Verifique a conexão antes de continuar."
+        )
+
+
+# ==========================================
+# GESTÃO DE ATENDIMENTOS
+# ==========================================
+
+elif pagina == "📋 Atendimentos":
+
+    if conexao_ok:
+        render_atendimentos()
     else:
         st.error(
             "Não foi possível acessar o banco de dados. "
