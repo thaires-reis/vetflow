@@ -1,5 +1,9 @@
 
 -- ==========================================
+-- VETFLOW - ESTRUTURA DO BANCO DE DADOS
+-- ==========================================
+
+-- ==========================================
 -- 1. TABELA: USUARIOS
 -- Armazena os usuários que podem acessar o sistema.
 -- ==========================================
@@ -31,7 +35,6 @@ CREATE TABLE tutores (
 
 -- ==========================================
 -- 3. TABELA: ANIMAIS
--- Armazena os animais cadastrados na clínica.
 -- Cada animal pertence a um tutor.
 -- ==========================================
 
@@ -58,11 +61,11 @@ CREATE TABLE animais (
 );
 
 
+-- ==========================================
 -- ÍNDICE DE INTEGRIDADE DE ANIMAIS
--- Impede o cadastro duplicado do mesmo animal para o mesmo tutor.
--- Considera tutor, nome, espécie e outra espécie.
--- Ignora diferenças entre letras maiúsculas/minúsculas
--- e espaços no início ou no final dos textos.
+-- Impede o cadastro duplicado do mesmo animal
+-- para o mesmo tutor.
+-- ==========================================
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_animais_tutor_nome_especie
 ON animais (
@@ -84,13 +87,27 @@ CREATE TABLE veterinarios (
     id_usuario INTEGER UNIQUE,
     nome VARCHAR(100) NOT NULL,
     crmv VARCHAR(30) UNIQUE NOT NULL,
+    cpf VARCHAR(11),
+    uf_crmv VARCHAR(2),
     telefone VARCHAR(20),
+    email VARCHAR(150),
+    responsavel_tecnico BOOLEAN NOT NULL DEFAULT FALSE,
     ativo BOOLEAN NOT NULL DEFAULT TRUE,
 
     CONSTRAINT fk_veterinarios_usuarios
         FOREIGN KEY (id_usuario)
         REFERENCES usuarios (id_usuario)
 );
+
+
+-- ==========================================
+-- ÍNDICE DE INTEGRIDADE DE CPF DOS VETERINÁRIOS
+-- Impede CPFs duplicados, permitindo valores nulos.
+-- ==========================================
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_veterinarios_cpf
+ON veterinarios (cpf)
+WHERE cpf IS NOT NULL;
 
 
 -- ==========================================
@@ -108,8 +125,7 @@ CREATE TABLE especialidades (
 -- ==========================================
 -- 6. TABELA: VETERINARIO_ESPECIALIDADES
 -- Relaciona veterinários e especialidades.
--- Permite que um veterinário tenha várias especialidades
--- e que uma especialidade pertença a vários veterinários.
+-- Permite múltiplas especialidades por veterinário.
 -- ==========================================
 
 CREATE TABLE veterinario_especialidades (
@@ -143,6 +159,8 @@ CREATE TABLE consultas (
     id_consulta_origem INTEGER,
     tipo_consulta VARCHAR(20) NOT NULL DEFAULT 'INICIAL',
     data_hora TIMESTAMP NOT NULL,
+    data_realizada TIMESTAMP,
+    data_cancelamento TIMESTAMP,
     status VARCHAR(20) NOT NULL DEFAULT 'AGENDADA',
     motivo VARCHAR(200),
 
