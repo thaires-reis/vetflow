@@ -1,59 +1,182 @@
-🐾 VetFlow
+# 🐾 VetFlow
 
-Sistema de gestão para clínicas veterinárias
+**Sistema de gestão para clínicas veterinárias**
 
 Projeto Integrador da disciplina de Laboratório de Banco de Dados — FATEC Americana.
 
-# Sobre o projeto
+## Sobre o projeto
 
-O VetFlow é uma proposta de sistema para auxiliar na gestão de clínicas veterinárias, centralizando informações sobre tutores, animais, profissionais, consultas e atendimentos em uma única aplicação.
+O VetFlow é uma aplicação desenvolvida para auxiliar na gestão de clínicas veterinárias, centralizando informações sobre tutores, animais, veterinários, consultas e atendimentos.
 
-O projeto está em fase inicial de desenvolvimento e tem como objetivo aplicar os conceitos de modelagem, implementação e manipulação de bancos de dados relacionais, integrando-os a uma aplicação funcional.
+O sistema busca facilitar o gerenciamento dos cadastros, o agendamento de consultas e o acompanhamento do histórico clínico dos animais, utilizando um banco de dados relacional integrado à aplicação.
 
-# Problema e solução
+## Problema e solução
 
-Clínicas veterinárias precisam gerenciar informações relacionadas aos tutores, animais, profissionais, agendamentos e atendimentos.
+Clínicas veterinárias precisam organizar informações de tutores, pacientes, profissionais, agendamentos e atendimentos.
 
-Quando esses dados não estão centralizados e organizados, podem ocorrer dificuldades na localização de informações, no acompanhamento do histórico dos animais e na gestão da agenda dos profissionais.
+Quando esses dados não estão centralizados, podem ocorrer dificuldades na localização de informações, no acompanhamento do histórico clínico e na organização da agenda.
 
-O VetFlow propõe centralizar essas informações em uma aplicação que permita organizar os cadastros, consultar agendamentos, pesquisar pacientes e profissionais e acessar o histórico de atendimentos, com controle de acesso e proteção das informações.
+O VetFlow propõe uma solução integrada para organizar essas informações, facilitar consultas aos registros e oferecer maior controle sobre os dados da clínica.
 
-# Funcionalidades previstas
+## Funcionalidades implementadas
 
-Cadastro e consulta de tutores e animais.
-Cadastro e consulta de veterinários e especialidades.
-Agendamento e gerenciamento de consultas.
-Pesquisa e filtros por paciente, profissional, data e horário.
-Registro e consulta do histórico de atendimentos.
-Autenticação de usuários e controle de acesso.
+- Cadastro, consulta, edição e pesquisa de tutores.
+- Cadastro, consulta, edição e pesquisa de animais.
+- Associação entre animais e seus respectivos tutores.
+- Cadastro e gerenciamento de veterinários e especialidades.
+- Agendamento e gerenciamento de consultas.
+- Controle de status das consultas: agendada, realizada e cancelada.
+- Registro de atendimentos clínicos.
+- Consulta ao histórico clínico dos animais.
+- Pesquisa e filtros para facilitar a localização de registros.
+- Autenticação de usuários.
+- Controle de acesso às funcionalidades do sistema.
 
-As funcionalidades serão implementadas progressivamente durante o desenvolvimento do projeto.
+## Tecnologias utilizadas
 
- #Modelagem inicial do banco de dados
+- **Python:** linguagem de programação utilizada no desenvolvimento.
+- **Streamlit:** criação da interface web da aplicação.
+- **PostgreSQL:** sistema gerenciador de banco de dados relacional.
+- **SQLAlchemy:** integração entre a aplicação Python e o banco de dados.
+- **Pandas:** manipulação e apresentação de dados.
+- **Git e GitHub:** controle de versão e armazenamento do código-fonte.
 
-As entidades inicialmente planejadas são:
+## Modelagem do banco de dados
 
-usuarios- Gerenciar os usuários que acessam o sistema.
-tutores- Armazenar os dados dos responsáveis pelos animais.
-animais- Armazenar os dados dos pacientes da clínica.
-veterinarios- Registrar os profissionais veterinários.
-especialidades- Organizar as especialidades veterinárias.
-consultas- Gerenciar os agendamentos e as consultas.
-atendimentos- Registrar as informações dos atendimentos realizados.
+O banco de dados do VetFlow utiliza oito tabelas relacionadas:
 
-A modelagem poderá incluir tabelas complementares conforme a definição dos relacionamentos e das regras de negócio.
+| Tabela | Finalidade |
+|---|---|
+| `usuarios` | Armazenar os usuários e seus dados de acesso. |
+| `tutores` | Armazenar os dados dos responsáveis pelos animais. |
+| `animais` | Registrar os pacientes da clínica. |
+| `veterinarios` | Armazenar os dados dos profissionais veterinários. |
+| `especialidades` | Registrar as especialidades veterinárias. |
+| `veterinario_especialidades` | Relacionar veterinários às suas especialidades. |
+| `consultas` | Gerenciar os agendamentos e o status das consultas. |
+| `atendimentos` | Registrar as informações clínicas dos atendimentos realizados. |
 
-# Tecnologias
+A estrutura contempla relacionamentos, chaves primárias, chaves estrangeiras, restrições e índices para garantir a integridade e a organização dos dados.
 
-As tecnologias serão definidas durante o planejamento do projeto, considerando os requisitos da disciplina e a integração entre a aplicação e o banco de dados relacional.
+Os scripts SQL estão disponíveis na pasta `database`:
 
-#Integrantes
+- `schema.sql`: estrutura do banco de dados.
+- `seed.sql`: dados fictícios para testes.
+- `queries.sql`: consultas SQL utilizadas no projeto.
 
-Bárbara Balmant Araujo
-Thaíres Nayara dos Reis Silva
+## Segurança e autenticação
 
-# Contexto acadêmico
+O sistema possui autenticação de usuários por e-mail e senha, com verificação de senha armazenada em formato hash.
 
-Projeto desenvolvido como parte da disciplina de Laboratório de Banco de Dados da FATEC Americana.
+O acesso às funcionalidades internas é permitido somente após a autenticação. O sistema também diferencia os perfis de administrador e funcionário.
 
-O desenvolvimento contempla a modelagem do banco de dados, a criação de tabelas e relacionamentos, a manipulação e consulta de dados, a implementação de mecanismos de segurança e a integração com uma aplicação funcional.
+## Estrutura do projeto
+
+```text
+vetflow/
+│
+├── app.py
+├── auth.py
+├── configurar_senha.py
+├── database.py
+├── README.md
+│
+├── database/
+│   ├── schema.sql
+│   ├── seed.sql
+│   └── queries.sql
+│
+├── pages/
+│   ├── tutores.py
+│   ├── animais.py
+│   ├── veterinarios.py
+│   ├── consultas.py
+│   └── atendimentos.py
+│
+└── .streamlit/
+    └── secrets.toml
+```
+
+Arquivos de configuração com credenciais e imagens cadastradas são mantidos localmente e não devem ser enviados ao repositório público.
+
+## Como executar o projeto
+
+### Pré-requisitos
+
+- Python instalado.
+- PostgreSQL instalado e configurado.
+- Banco de dados `vetflow` criado.
+- Arquivos de configuração preenchidos localmente.
+
+### Configuração
+
+1. Clone o repositório:
+
+```bash
+git clone https://github.com/thaires-reis/vetflow.git
+```
+
+2. Acesse a pasta do projeto:
+
+```bash
+cd vetflow
+```
+
+3. Crie e ative um ambiente virtual:
+
+```bash
+python -m venv .venv
+```
+
+No Windows:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+4. Instale as dependências:
+
+```bash
+pip install streamlit pandas sqlalchemy psycopg2-binary
+```
+
+5. Configure a conexão com o PostgreSQL no arquivo `.streamlit/secrets.toml`, utilizando a estrutura:
+
+```toml
+[database]
+username = "SEU_USUARIO"
+password = "SUA_SENHA"
+host = "localhost"
+port = 5432
+database = "vetflow"
+```
+
+6. Para uma instalação nova, crie as tabelas utilizando `database/schema.sql` e insira os dados fictícios utilizando `database/seed.sql`.
+
+7. Configure as senhas das contas iniciais executando:
+
+```bash
+python configurar_senha.py
+```
+
+O script solicitará as senhas durante a execução.
+
+8. Inicie a aplicação:
+
+```bash
+streamlit run app.py
+```
+
+A aplicação será disponibilizada no navegador.
+
+## Contexto acadêmico
+
+Projeto desenvolvido individualmente como parte da disciplina de Laboratório de Banco de Dados da FATEC Americana.
+
+O desenvolvimento contempla modelagem de banco de dados, criação de tabelas e relacionamentos, manipulação e consulta de dados, implementação de mecanismos de segurança e integração de uma aplicação funcional com banco de dados relacional.
+
+## Autoria
+
+**Thaíres Nayara dos Reis Silva**
+
+FATEC Americana
