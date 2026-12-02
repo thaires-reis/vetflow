@@ -2,6 +2,8 @@
 import streamlit as st
 
 from database import test_connection
+from auth import autenticar_usuario
+
 from pages.tutores import render_tutores
 from pages.animais import render_animais
 from pages.veterinarios import render_veterinarios
@@ -28,20 +30,13 @@ st.set_page_config(
 st.markdown("""
     <style>
 
-        /* ======================================
-           FONTE
-        ====================================== */
-
         @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&display=swap');
 
         html, body, [class*="css"] {
             font-family: 'Nunito', sans-serif;
         }
 
-
-        /* ======================================
-           CORES GERAIS
-        ====================================== */
+        /* CORES GERAIS */
 
         .stApp {
             background-color: #F7FAF8;
@@ -62,20 +57,14 @@ st.markdown("""
             color: #34443D !important;
         }
 
-
-        /* ======================================
-           TÍTULOS
-        ====================================== */
+        /* TÍTULOS */
 
         h1, h2, h3, h4 {
             color: #315C4C !important;
             font-weight: 800 !important;
         }
 
-
-        /* ======================================
-           MENU LATERAL
-        ====================================== */
+        /* MENU LATERAL */
 
         [data-testid="stSidebar"] {
             background-color: #E8F3EE;
@@ -85,10 +74,7 @@ st.markdown("""
             color: #315C4C !important;
         }
 
-
-        /* ======================================
-           RÓTULOS DOS CAMPOS
-        ====================================== */
+        /* RÓTULOS DOS CAMPOS */
 
         [data-testid="stWidgetLabel"] p {
             color: #34443D !important;
@@ -106,20 +92,14 @@ st.markdown("""
             opacity: 1 !important;
         }
 
-
-        /* ======================================
-           INDICADORES DE VALIDAÇÃO
-        ====================================== */
+        /* INDICADORES DE VALIDAÇÃO */
 
         [data-testid="stWidgetLabel"] p span {
             opacity: 1 !important;
             font-weight: 800 !important;
         }
 
-
-        /* ======================================
-           CAMPOS DE TEXTO
-        ====================================== */
+        /* CAMPOS DE TEXTO */
 
         input,
         textarea {
@@ -134,10 +114,7 @@ st.markdown("""
             opacity: 1 !important;
         }
 
-
-        /* ======================================
-           CAMPOS DESABILITADOS / SOMENTE LEITURA
-        ====================================== */
+        /* CAMPOS DESABILITADOS */
 
         div[data-testid="stTextInput"] input:disabled {
             color: #34443D !important;
@@ -153,10 +130,7 @@ st.markdown("""
             opacity: 1 !important;
         }
 
-
-        /* ======================================
-           CORREÇÃO DO AUTOPREENCHIMENTO DO CHROME
-        ====================================== */
+        /* AUTOPREENCHIMENTO DO CHROME */
 
         input:-webkit-autofill,
         input:-webkit-autofill:hover,
@@ -173,10 +147,7 @@ st.markdown("""
             transition: background-color 999999s ease-in-out 0s;
         }
 
-
-        /* ======================================
-           TEXTOS AUXILIARES
-        ====================================== */
+        /* TEXTOS AUXILIARES */
 
         [data-testid="stTooltipIcon"] {
             opacity: 0.8;
@@ -187,10 +158,7 @@ st.markdown("""
             font-size: 13px !important;
         }
 
-
-        /* ======================================
-           MÉTRICAS
-        ====================================== */
+        /* MÉTRICAS */
 
         div[data-testid="stMetric"] {
             background-color: #FFFFFF;
@@ -204,21 +172,16 @@ st.markdown("""
             color: #315C4C !important;
         }
 
+        /* BOTÕES */
 
-        /* ======================================
-           BOTÕES
-        ====================================== */
-
-        .stButton button {
+        .stButton button,
+        .stFormSubmitButton button {
             font-family: 'Nunito', sans-serif !important;
             font-weight: 700 !important;
             border-radius: 8px;
         }
 
-
-        /* ======================================
-           OPÇÕES DE RADIO
-        ====================================== */
+        /* RADIO */
 
         [data-testid="stRadio"] label,
         [data-testid="stRadio"] label p,
@@ -231,10 +194,7 @@ st.markdown("""
             color: #34443D !important;
         }
 
-
-        /* ======================================
-           ABAS (TABS)
-        ====================================== */
+        /* ABAS */
 
         [data-testid="stTabs"] button[data-baseweb="tab"],
         [data-testid="stTabs"] button[role="tab"] {
@@ -289,19 +249,13 @@ st.markdown("""
             opacity: 1 !important;
         }
 
-
-        /* ======================================
-           DIVISORES
-        ====================================== */
+        /* DIVISORES */
 
         hr {
             border-color: #DCE8E1 !important;
         }
 
-
-        /* ======================================
-           EXPANSORES
-        ====================================== */
+        /* EXPANSORES */
 
         [data-testid="stExpander"] {
             border: 1px solid #DCE8E1 !important;
@@ -336,10 +290,7 @@ st.markdown("""
             background-color: #FFFFFF !important;
         }
 
-
-        /* ======================================
-           TABELAS
-        ====================================== */
+        /* TABELAS */
 
         [data-testid="stDataFrame"] {
             border: 1px solid #E1EBE5;
@@ -351,10 +302,109 @@ st.markdown("""
 
 
 # ==========================================
+# CONTROLE DA SESSÃO
+# ==========================================
+
+if "usuario" not in st.session_state:
+    st.session_state["usuario"] = None
+
+
+# ==========================================
+# TELA DE LOGIN
+# ==========================================
+
+if st.session_state["usuario"] is None:
+
+    st.markdown("<br><br>", unsafe_allow_html=True)
+
+    col1, col2, col3 = st.columns([1, 1.2, 1])
+
+    with col2:
+
+        st.markdown(
+            """
+            <div style="text-align: center;">
+                <h1 style="font-size: 42px;">🐾 VetFlow</h1>
+                <p style="font-size: 17px; color: #60746A;">
+                    Sistema de Gestão Veterinária
+                </p>
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
+
+        st.divider()
+
+        st.subheader("Acesso ao sistema")
+
+        st.write("Entre com seu e-mail e sua senha.")
+
+        with st.form("form_login"):
+
+            email = st.text_input(
+                "E-mail",
+                placeholder="Digite seu e-mail"
+            )
+
+            senha = st.text_input(
+                "Senha",
+                type="password",
+                placeholder="Digite sua senha"
+            )
+
+            entrar = st.form_submit_button(
+                "Entrar",
+                use_container_width=True
+            )
+
+            if entrar:
+
+                if not email.strip() or not senha:
+                    st.warning(
+                        "Informe seu e-mail e sua senha."
+                    )
+
+                else:
+                    try:
+                        usuario = autenticar_usuario(
+                            email,
+                            senha
+                        )
+
+                        if usuario:
+                            st.session_state["usuario"] = usuario
+                            st.rerun()
+
+                        else:
+                            st.error(
+                                "E-mail ou senha inválidos, "
+                                "ou usuário sem acesso ao sistema."
+                            )
+
+                    except Exception:
+                        st.error(
+                            "Não foi possível validar o acesso. "
+                            "Verifique a conexão com o banco de dados."
+                        )
+
+    st.stop()
+
+
+# ==========================================
 # VERIFICAÇÃO DA CONEXÃO
 # ==========================================
 
-conexao_ok = test_connection()
+try:
+    conexao_ok = test_connection()
+except Exception:
+    conexao_ok = False
+
+
+# ==========================================
+# USUÁRIO LOGADO
+# ==========================================
+
+usuario_logado = st.session_state["usuario"]
 
 
 # ==========================================
@@ -366,6 +416,23 @@ st.sidebar.title("🐾 VetFlow")
 st.sidebar.caption(
     "Sistema de Gestão Veterinária"
 )
+
+st.sidebar.divider()
+
+st.sidebar.success(
+    f"Olá, {usuario_logado['nome']}!"
+)
+
+st.sidebar.caption(
+    f"Perfil: {usuario_logado['perfil']}"
+)
+
+if st.sidebar.button(
+    "Sair",
+    use_container_width=True
+):
+    st.session_state["usuario"] = None
+    st.rerun()
 
 st.sidebar.divider()
 
