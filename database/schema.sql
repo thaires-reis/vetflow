@@ -3,9 +3,9 @@
 -- VETFLOW - ESTRUTURA DO BANCO DE DADOS
 -- ==========================================
 
+
 -- ==========================================
 -- 1. TABELA: USUARIOS
--- Armazena os usuários que podem acessar o sistema.
 -- ==========================================
 
 CREATE TABLE usuarios (
@@ -20,7 +20,6 @@ CREATE TABLE usuarios (
 
 -- ==========================================
 -- 2. TABELA: TUTORES
--- Armazena os dados dos responsáveis pelos animais.
 -- ==========================================
 
 CREATE TABLE tutores (
@@ -35,7 +34,6 @@ CREATE TABLE tutores (
 
 -- ==========================================
 -- 3. TABELA: ANIMAIS
--- Cada animal pertence a um tutor.
 -- ==========================================
 
 CREATE TABLE animais (
@@ -43,31 +41,47 @@ CREATE TABLE animais (
     id_tutor INTEGER NOT NULL,
     nome VARCHAR(100) NOT NULL,
     especie VARCHAR(50) NOT NULL,
-    outra_especie VARCHAR(80),
     raca VARCHAR(80),
     sexo VARCHAR(10),
     data_nascimento DATE,
     peso NUMERIC(6,2),
+    outra_especie VARCHAR(50),
+    foto_caminho TEXT,
+    pelagem_cor VARCHAR(100),
+    idade_estimada BOOLEAN NOT NULL DEFAULT FALSE,
+    castrado VARCHAR(20) NOT NULL DEFAULT 'Não informado',
+    data_castracao DATE,
+    microchip VARCHAR(30),
+    rga_pedigree VARCHAR(100),
+    porte VARCHAR(20),
+    alergias_restricoes TEXT,
+    status_paciente VARCHAR(20) NOT NULL DEFAULT 'Ativo',
 
     CONSTRAINT fk_animais_tutores
         FOREIGN KEY (id_tutor)
         REFERENCES tutores (id_tutor),
 
     CONSTRAINT chk_sexo_animal
-        CHECK (sexo IS NULL OR sexo IN ('M', 'F')),
+        CHECK (sexo IS NULL OR sexo IN ('M', 'F', 'I')),
 
     CONSTRAINT chk_peso_animal
-        CHECK (peso IS NULL OR peso > 0)
+        CHECK (peso IS NULL OR peso > 0),
+
+    CONSTRAINT chk_animais_castrado
+        CHECK (castrado IN ('Sim', 'Não', 'Não informado')),
+
+    CONSTRAINT chk_animais_porte
+        CHECK (
+            porte IS NULL
+            OR porte IN ('Mini', 'Pequeno', 'Médio', 'Grande', 'Gigante')
+        ),
+
+    CONSTRAINT chk_animais_status
+        CHECK (status_paciente IN ('Ativo', 'Óbito', 'Transferido'))
 );
 
 
--- ==========================================
--- ÍNDICE DE INTEGRIDADE DE ANIMAIS
--- Impede o cadastro duplicado do mesmo animal
--- para o mesmo tutor.
--- ==========================================
-
-CREATE UNIQUE INDEX IF NOT EXISTS uq_animais_tutor_nome_especie
+CREATE UNIQUE INDEX uq_animais_tutor_nome_especie
 ON animais (
     id_tutor,
     LOWER(TRIM(nome)),
@@ -77,9 +91,21 @@ ON animais (
 
 
 -- ==========================================
--- 4. TABELA: VETERINARIOS
--- Armazena os profissionais veterinários.
--- Um veterinário pode estar vinculado a um usuário.
+-- 4. TABELA: RACAS
+-- ==========================================
+
+CREATE TABLE racas (
+    id_raca INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    especie VARCHAR(50) NOT NULL,
+    nome VARCHAR(80) NOT NULL,
+
+    CONSTRAINT uq_raca_especie_nome
+        UNIQUE (especie, nome)
+);
+
+
+-- ==========================================
+-- 5. TABELA: VETERINARIOS
 -- ==========================================
 
 CREATE TABLE veterinarios (
@@ -100,19 +126,13 @@ CREATE TABLE veterinarios (
 );
 
 
--- ==========================================
--- ÍNDICE DE INTEGRIDADE DE CPF DOS VETERINÁRIOS
--- Impede CPFs duplicados, permitindo valores nulos.
--- ==========================================
-
-CREATE UNIQUE INDEX IF NOT EXISTS uq_veterinarios_cpf
+CREATE UNIQUE INDEX uq_veterinarios_cpf
 ON veterinarios (cpf)
 WHERE cpf IS NOT NULL;
 
 
 -- ==========================================
--- 5. TABELA: ESPECIALIDADES
--- Armazena as especialidades veterinárias.
+-- 6. TABELA: ESPECIALIDADES
 -- ==========================================
 
 CREATE TABLE especialidades (
@@ -123,9 +143,7 @@ CREATE TABLE especialidades (
 
 
 -- ==========================================
--- 6. TABELA: VETERINARIO_ESPECIALIDADES
--- Relaciona veterinários e especialidades.
--- Permite múltiplas especialidades por veterinário.
+-- 7. TABELA: VETERINARIO_ESPECIALIDADES
 -- ==========================================
 
 CREATE TABLE veterinario_especialidades (
@@ -146,10 +164,7 @@ CREATE TABLE veterinario_especialidades (
 
 
 -- ==========================================
--- 7. TABELA: CONSULTAS
--- Armazena os agendamentos e consultas realizadas.
--- Retornos são registrados como novas consultas,
--- vinculadas à consulta original.
+-- 8. TABELA: CONSULTAS
 -- ==========================================
 
 CREATE TABLE consultas (
@@ -159,10 +174,10 @@ CREATE TABLE consultas (
     id_consulta_origem INTEGER,
     tipo_consulta VARCHAR(20) NOT NULL DEFAULT 'INICIAL',
     data_hora TIMESTAMP NOT NULL,
-    data_realizada TIMESTAMP,
-    data_cancelamento TIMESTAMP,
     status VARCHAR(20) NOT NULL DEFAULT 'AGENDADA',
     motivo VARCHAR(200),
+    data_realizada TIMESTAMP,
+    data_cancelamento TIMESTAMP,
 
     CONSTRAINT fk_consultas_animais
         FOREIGN KEY (id_animal)
@@ -195,9 +210,7 @@ CREATE TABLE consultas (
 
 
 -- ==========================================
--- 8. TABELA: ATENDIMENTOS
--- Armazena o registro clínico de cada consulta.
--- Cada consulta pode possuir no máximo um atendimento.
+-- 9. TABELA: ATENDIMENTOS
 -- ==========================================
 
 CREATE TABLE atendimentos (
@@ -215,12 +228,69 @@ CREATE TABLE atendimentos (
 
 
 -- ==========================================
+-- 10. TABELA: HISTORICO_PESO
+-- ==========================================
+
+CREATE TABLE historico_peso (
+    id_historico_peso INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    id_animal INTEGER NOT NULL,
+    peso NUMERIC(10,3) NOT NULL,
+    unidade VARCHAR(2) NOT NULL,
+    data_registro TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    observacao TEXT,
+    origem VARCHAR(30) NOT NULL DEFAULT 'Manual',
+
+    CONSTRAINT fk_historico_peso_animal
+        FOREIGN KEY (id_animal)
+        REFERENCES animais (id_animal)
+        ON DELETE CASCADE,
+
+    CONSTRAINT chk_historico_peso_unidade
+        CHECK (unidade IN ('kg', 'g')),
+
+    CONSTRAINT chk_historico_peso_valor
+        CHECK (peso > 0)
+);
+
+
+CREATE UNIQUE INDEX idx_historico_peso_migracao_unica
+ON historico_peso (id_animal)
+WHERE origem = 'Migracao inicial';
+
+
+-- ==========================================
+-- 11. TABELA: ANIMAL_ALERTAS_MANEJO
+-- ==========================================
+
+CREATE TABLE animal_alertas_manejo (
+    id_animal INTEGER NOT NULL,
+    alerta VARCHAR(50) NOT NULL,
+
+    CONSTRAINT animal_alertas_manejo_pkey
+        PRIMARY KEY (id_animal, alerta),
+
+    CONSTRAINT fk_alerta_manejo_animal
+        FOREIGN KEY (id_animal)
+        REFERENCES animais (id_animal)
+        ON DELETE CASCADE,
+
+    CONSTRAINT chk_alerta_manejo
+        CHECK (
+            alerta IN (
+                'Dócil',
+                'Assustado',
+                'Bravo/Morde',
+                'Usar focinheira'
+            )
+        )
+);
+
+
+-- ==========================================
 -- ÍNDICE DE INTEGRIDADE DE AGENDAMENTO
--- Impede que o mesmo veterinário tenha duas consultas
--- agendadas no mesmo horário.
--- Consultas canceladas ou realizadas não entram nessa restrição.
 -- ==========================================
 
 CREATE UNIQUE INDEX uq_veterinario_horario_agendado
 ON consultas (id_veterinario, data_hora)
 WHERE status = 'AGENDADA';
+    
