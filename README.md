@@ -28,6 +28,8 @@ O VetFlow propõe uma solução integrada para organizar essas informações, fa
 - Controle de status das consultas: agendada, realizada e cancelada.
 - Registro de atendimentos clínicos.
 - Consulta ao histórico clínico dos animais.
+- Registro e acompanhamento do histórico de peso dos animais.
+- Gerenciamento de alertas de manejo dos pacientes.
 - Pesquisa e filtros para facilitar a localização de registros.
 - Autenticação de usuários.
 - Controle de acesso às funcionalidades do sistema.
@@ -43,20 +45,23 @@ O VetFlow propõe uma solução integrada para organizar essas informações, fa
 
 ## Modelagem do banco de dados
 
-O banco de dados do VetFlow utiliza oito tabelas relacionadas:
+O banco de dados do VetFlow utiliza **11 tabelas relacionadas**, organizadas para armazenar e gerenciar as informações da clínica veterinária.
 
 | Tabela | Finalidade |
 |---|---|
 | `usuarios` | Armazenar os usuários e seus dados de acesso. |
 | `tutores` | Armazenar os dados dos responsáveis pelos animais. |
-| `animais` | Registrar os pacientes da clínica. |
+| `animais` | Registrar os pacientes da clínica e suas informações cadastrais. |
+| `racas` | Armazenar as raças dos animais, associadas às espécies. |
 | `veterinarios` | Armazenar os dados dos profissionais veterinários. |
 | `especialidades` | Registrar as especialidades veterinárias. |
 | `veterinario_especialidades` | Relacionar veterinários às suas especialidades. |
-| `consultas` | Gerenciar os agendamentos e o status das consultas. |
+| `consultas` | Gerenciar os agendamentos, retornos e status das consultas. |
 | `atendimentos` | Registrar as informações clínicas dos atendimentos realizados. |
+| `historico_peso` | Armazenar os registros de peso dos animais ao longo do tempo. |
+| `animal_alertas_manejo` | Registrar alertas e cuidados específicos relacionados ao manejo dos animais. |
 
-A estrutura contempla relacionamentos, chaves primárias, chaves estrangeiras, restrições e índices para garantir a integridade e a organização dos dados.
+A estrutura contempla relacionamentos, chaves primárias, chaves estrangeiras, restrições de integridade e índices para garantir a consistência e a organização dos dados.
 
 Os scripts SQL estão disponíveis na pasta `database`:
 
@@ -79,6 +84,7 @@ vetflow/
 ├── auth.py
 ├── configurar_senha.py
 ├── database.py
+├── requirements.txt
 ├── README.md
 │
 ├── database/
@@ -137,7 +143,7 @@ No Windows:
 4. Instale as dependências:
 
 ```bash
-pip install streamlit pandas sqlalchemy psycopg2-binary
+pip install -r requirements.txt
 ```
 
 5. Configure a conexão com o PostgreSQL no arquivo `.streamlit/secrets.toml`, utilizando a estrutura:
@@ -168,6 +174,8 @@ streamlit run app.py
 ```
 
 A aplicação será disponibilizada no navegador.
+
+**Observação:** o arquivo `schema.sql` é destinado à criação da estrutura em um banco novo. Não execute esse script novamente sobre um banco VetFlow já existente e populado.
 
 ## Contexto acadêmico
 
