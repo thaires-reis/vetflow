@@ -6,6 +6,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from database import get_engine
+from ui import cabecalho_pagina
 
 
 # ==========================================
@@ -419,7 +420,7 @@ def render_novo_atendimento():
             f"Consulta #{consulta['id_consulta']} | "
             f"{consulta['nome_animal']} | "
             f"{formatar_data(consulta['data_hora'])} | "
-            f"Dr(a). {consulta['nome_veterinario']}"
+            f"{consulta['nome_veterinario']}"
         )
 
         opcoes_consultas[
@@ -865,14 +866,11 @@ def render_historico_atendimentos():
 
 def render_atendimentos():
 
-    st.title("📋 Gestão de Atendimentos")
-
-    st.write(
-        "Registre os atendimentos clínicos, acompanhe os históricos "
-        "e consulte as informações dos pacientes."
+    cabecalho_pagina(
+        "📋",
+        "Atendimentos",
+        "Registre os atendimentos clínicos e consulte o histórico dos pacientes."
     )
-
-    st.divider()
 
     # --------------------------------------
     # INDICADORES

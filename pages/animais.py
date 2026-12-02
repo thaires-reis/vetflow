@@ -1,15 +1,25 @@
 
 import streamlit as st
 import pandas as pd
+import base64
+import html
 import re
 import uuid
 
+from datetime import date, datetime
 from pathlib import Path
 from decimal import Decimal, InvalidOperation
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from database import get_engine
+from ui import (
+    cabecalho_pagina,
+    estado_vazio,
+    rotulo_status_consulta,
+    navegacao_secoes,
+    manter_estado
+)
 
 
 # ==========================================
@@ -59,6 +69,11 @@ ALERTAS_MANEJO = [
     "Bravo/Morde",
     "Usar focinheira"
 ]
+
+SECAO_PESQUISA = "🔎 Pesquisar"
+SECAO_CADASTRO = "➕ Cadastrar"
+SECAO_EDICAO = "✏️ Editar ficha"
+
 
 OPCAO_OUTRA_RACA = "➕ Outra raça"
 
@@ -659,6 +674,372 @@ def carregar_lista_animais():
     return resultado
 
 
+def abrir_edicao_animal(id_animal):
+    """Vai para a seção de edição já com o animal selecionado."""
+
+    st.session_state["animal_edicao_id"] = id_animal
+    st.session_state["secao_animais"] = SECAO_EDICAO
+
+
+# ==========================================
+# FICHA COMPLETA DO ANIMAL (VISUALIZAÇÃO)
+# ==========================================
+
+RAIZ_PROJETO = Path(__file__).resolve().parent.parent
+
+EMOJI_ESPECIE = {
+    "Canina": "🐶",
+    "Felina": "🐱",
+    "Lagomorfo": "🐰",
+    "Ave": "🐦",
+    "Roedor": "🐹",
+    "Réptil": "🦎"
+}
+
+TIPOS_IMAGEM = {
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp"
+}
+
+
+def idade_texto(nascimento):
+
+    if nascimento is None:
+        return ""
+
+    if isinstance(nascimento, datetime):
+        nascimento = nascimento.date()
+
+    hoje = date.today()
+
+    if nascimento > hoje:
+        return ""
+
+    anos = (
+        hoje.year - nascimento.year
+        - ((hoje.month, hoje.day) < (nascimento.month, nascimento.day))
+    )
+
+    meses = (
+        hoje.month - nascimento.month - (hoje.day < nascimento.day)
+    ) % 12
+
+    partes = []
+
+    if anos:
+        partes.append(f"{anos} ano" + ("s" if anos > 1 else ""))
+
+    if meses:
+        partes.append(f"{meses} " + ("mês" if meses == 1 else "meses"))
+
+    return " e ".join(partes) if partes else "menos de 1 mês"
+
+
+def foto_em_base64(foto_caminho):
+
+    if not foto_caminho:
+        return None
+
+    caminho = (RAIZ_PROJETO / foto_caminho).resolve()
+
+    if not caminho.is_relative_to(RAIZ_PROJETO) or not caminho.is_file():
+        return None
+
+    tipo = TIPOS_IMAGEM.get(caminho.suffix.lower())
+
+    if tipo is None:
+        return None
+
+    conteudo = base64.b64encode(caminho.read_bytes()).decode("ascii")
+
+    return f"data:{tipo};base64,{conteudo}"
+
+
+def telefone_legivel(telefone):
+
+    numeros = re.sub(r"\D", "", telefone or "")
+
+    if len(numeros) == 11:
+        return f"({numeros[:2]}) {numeros[2:7]}-{numeros[7:]}"
+
+    if len(numeros) == 10:
+        return f"({numeros[:2]}) {numeros[2:6]}-{numeros[6:]}"
+
+    return telefone or ""
+
+
+def carregar_tutor_resumo(id_tutor):
+
+    with get_engine().connect() as connection:
+
+        return connection.execute(
+            text("""
+                SELECT nome, telefone, email
+                FROM tutores
+                WHERE id_tutor = :id
+            """),
+            {"id": id_tutor}
+        ).mappings().first()
+
+
+def _linha_ficha(icone, rotulo, valor):
+
+    return (
+        '<div class="vf-ficha-linha">'
+        f'<span class="vf-ficha-ico">{icone}</span>'
+        '<div style="min-width:0;">'
+        f'<div class="vf-ficha-rot">{html.escape(rotulo)}</div>'
+        f'<div class="vf-ficha-val">{html.escape(str(valor))}</div>'
+        '</div>'
+        '</div>'
+    )
+
+
+def render_ficha_animal(animal_id):
+
+    animal, alertas, ultimo_peso = carregar_animal(animal_id)
+
+    if not animal:
+        st.warning("Não foi possível localizar a ficha deste animal.")
+        return
+
+    especie = (
+        animal["outra_especie"]
+        if animal["especie"] == "Outro" and animal["outra_especie"]
+        else animal["especie"]
+    )
+
+    # ---- foto ou avatar ----
+
+    foto = foto_em_base64(animal["foto_caminho"])
+
+    if foto:
+        imagem = f'<img class="vf-ficha-foto" src="{foto}" alt="Foto do animal">'
+    else:
+        emoji = EMOJI_ESPECIE.get(animal["especie"], "🐾")
+        imagem = f'<div class="vf-ficha-foto-vazia">{emoji}</div>'
+
+    # ---- situação ----
+
+    situacao = animal["status_paciente"] or "Ativo"
+
+    classe_situacao = {
+        "Ativo": "vf-badge-ok",
+        "Transferido": "vf-badge-info"
+    }.get(situacao, "vf-badge-neutro")
+
+    subtitulo = " · ".join(
+        parte for parte in [especie, animal["raca"]] if parte
+    )
+
+    # ---- linhas de dados ----
+
+    linhas = []
+
+    if animal["data_nascimento"]:
+
+        nascimento = animal["data_nascimento"]
+        idade = idade_texto(nascimento)
+
+        if idade and animal["idade_estimada"]:
+            idade = f"~{idade}"
+
+        texto = nascimento.strftime("%d/%m/%Y")
+
+        if idade:
+            texto += f" ({idade})"
+
+        linhas.append(_linha_ficha("🎂", "Nascimento", texto))
+
+    sexo = SEXOS.get(animal["sexo"] or "", "")
+
+    if sexo and animal["sexo"]:
+        linhas.append(_linha_ficha("⚥", "Sexo", sexo))
+
+    if ultimo_peso and ultimo_peso["peso"] is not None:
+
+        peso = f"{float(ultimo_peso['peso']):.2f}".replace(".", ",")
+
+        linhas.append(
+            _linha_ficha(
+                "⚖️",
+                "Último peso",
+                f"{peso} {ultimo_peso['unidade'] or ''}".strip()
+            )
+        )
+
+    if animal["porte"]:
+        linhas.append(_linha_ficha("📏", "Porte", animal["porte"]))
+
+    if animal["castrado"] and animal["castrado"] != "Não informado":
+
+        texto = (
+            "Sim" if animal["castrado"] == "Sim" else "Não"
+        )
+
+        if animal["castrado"] == "Sim" and animal["data_castracao"]:
+            texto += f" ({animal['data_castracao'].strftime('%d/%m/%Y')})"
+
+        linhas.append(_linha_ficha("✂️", "Castrado", texto))
+
+    if animal["pelagem_cor"]:
+        linhas.append(_linha_ficha("🎨", "Pelagem / cor", animal["pelagem_cor"]))
+
+    if animal["microchip"]:
+        linhas.append(_linha_ficha("🔖", "Microchip", animal["microchip"]))
+
+    if animal["rga_pedigree"]:
+        linhas.append(_linha_ficha("📄", "RGA / Pedigree", animal["rga_pedigree"]))
+
+    grade = (
+        f'<div class="vf-ficha-grid">{"".join(linhas)}</div>'
+        if linhas
+        else ""
+    )
+
+    # ---- tutor ----
+
+    tutor = carregar_tutor_resumo(animal["id_tutor"])
+
+    secao_tutor = ""
+
+    if tutor:
+
+        contato = [
+            _linha_ficha("👤", "Nome", tutor["nome"])
+        ]
+
+        if tutor["telefone"]:
+            contato.append(
+                _linha_ficha(
+                    "📞",
+                    "Telefone",
+                    telefone_legivel(tutor["telefone"])
+                )
+            )
+
+        if tutor["email"]:
+            contato.append(_linha_ficha("✉️", "E-mail", tutor["email"]))
+
+        secao_tutor = (
+            '<div class="vf-ficha-secao">'
+            '<div class="vf-ficha-secao-titulo">Tutor responsável</div>'
+            f'<div class="vf-ficha-grid" style="border-top:none;'
+            f'padding-top:0;margin-top:0;">{"".join(contato)}</div>'
+            '</div>'
+        )
+
+    # ---- alertas de manejo ----
+
+    secao_alertas = ""
+
+    if alertas:
+
+        classes = {
+            "Dócil": "vf-chip-ok",
+            "Assustado": "vf-chip-atencao",
+            "Bravo/Morde": "vf-chip-perigo",
+            "Usar focinheira": "vf-chip-perigo"
+        }
+
+        chips = "".join(
+            f'<span class="vf-chip {classes.get(alerta, "vf-chip-atencao")}">'
+            f'{html.escape(alerta)}</span>'
+            for alerta in alertas
+        )
+
+        secao_alertas = (
+            '<div class="vf-ficha-secao">'
+            '<div class="vf-ficha-secao-titulo">Alertas de manejo</div>'
+            f'{chips}'
+            '</div>'
+        )
+
+    # ---- alergias e restrições ----
+
+    secao_alergias = ""
+
+    if animal["alergias_restricoes"]:
+
+        secao_alergias = (
+            '<div class="vf-ficha-secao">'
+            '<div class="vf-ficha-secao-titulo">'
+            'Alergias e restrições</div>'
+            f'<div class="vf-ficha-val">'
+            f'{html.escape(animal["alergias_restricoes"])}</div>'
+            '</div>'
+        )
+
+    with st.container(border=True):
+
+        topo = (
+            '<div class="vf-ficha-topo">'
+            f'{imagem}'
+            f'<p class="vf-ficha-nome">{html.escape(animal["nome"])}</p>'
+            f'<p class="vf-ficha-sub">{html.escape(subtitulo)}</p>'
+            f'<span class="vf-badge {classe_situacao}">'
+            f'{html.escape(situacao)}</span>'
+            '</div>'
+        )
+
+        st.markdown(
+            topo + grade + secao_tutor + secao_alertas + secao_alergias,
+            unsafe_allow_html=True
+        )
+
+        # ---- histórico clínico resumido ----
+
+        historico = carregar_historico_clinico(animal_id)
+
+        st.markdown(
+            '<div class="vf-ficha-secao-titulo" '
+            'style="margin-top:16px;">Histórico clínico</div>',
+            unsafe_allow_html=True
+        )
+
+        if not historico:
+
+            st.caption(
+                "Este animal ainda não possui consultas registradas."
+            )
+
+        else:
+
+            tabela = pd.DataFrame([
+                {
+                    "Data": registro["data_hora"],
+                    "Tipo": (
+                        "Retorno"
+                        if registro["tipo_consulta"] == "RETORNO"
+                        else "Inicial"
+                    ),
+                    "Status": rotulo_status_consulta(registro["status"]),
+                    "Veterinário": registro["nome_veterinario"],
+                    "Diagnóstico": registro["diagnostico"] or "—"
+                }
+                for registro in historico
+            ])
+
+            st.dataframe(
+                tabela,
+                use_container_width=True,
+                hide_index=True,
+                column_config={
+                    "Data": st.column_config.DatetimeColumn(
+                        "Data",
+                        format="DD/MM/YYYY HH:mm"
+                    )
+                }
+            )
+
+        st.caption(
+            "Para alterar os dados ou a foto, use a aba "
+            "“Editar ficha”."
+        )
+
+
 # ==========================================
 # TELA PRINCIPAL
 # ==========================================
@@ -682,22 +1063,28 @@ def render_animais():
     # TÍTULO
     # ======================================
 
-    st.title("🐶 Gestão de Animais")
-
-    st.write(
+    cabecalho_pagina(
+        "🐶",
+        "Animais",
         "Cadastre, consulte e acompanhe as informações dos pacientes."
     )
 
-    st.divider()
+    manter_estado(
+        "pesquisa_animais"
+    )
+
+    secao = navegacao_secoes(
+        [SECAO_PESQUISA, SECAO_CADASTRO, SECAO_EDICAO],
+        "secao_animais"
+    )
+
+
 
     # ======================================
     # CADASTRO DE ANIMAIS
     # ======================================
 
-    with st.expander(
-        "➕ Cadastrar novo animal",
-        expanded=False
-    ):
+    if secao == SECAO_CADASTRO:
 
         st.subheader("Cadastro rápido")
 
@@ -1196,798 +1583,880 @@ def render_animais():
                         f"Não foi possível cadastrar o animal: {erro}"
                     )
 
-    # ======================================
-    # MENSAGEM DE CONFIRMAÇÃO
-    # ======================================
 
-    if st.session_state.get(
-        "mensagem_animal_cadastrado"
-    ):
+    if secao == SECAO_CADASTRO:
 
-        st.success(
-            st.session_state["mensagem_animal_cadastrado"]
+        # ======================================
+        # MENSAGEM DE CONFIRMAÇÃO
+        # ======================================
+
+        if st.session_state.get(
+            "mensagem_animal_cadastrado"
+        ):
+
+            st.success(
+                st.session_state["mensagem_animal_cadastrado"]
+            )
+
+            st.session_state.pop(
+                "mensagem_animal_cadastrado",
+                None
+            )
+
+    if secao == SECAO_PESQUISA:
+
+        # ======================================
+        # PESQUISA DE ANIMAIS
+        # ======================================
+
+
+
+        busca = st.text_input(
+            "Digite o nome do animal, espécie, raça, nome ou CPF do tutor",
+            placeholder="Ex.: Mel, Canina, Labrador, Maria ou CPF do tutor",
+            key="pesquisa_animais"
         )
 
-        st.session_state.pop(
-            "mensagem_animal_cadastrado",
-            None
-        )
+        try:
 
-    # ======================================
-    # PESQUISA DE ANIMAIS
-    # ======================================
+            with get_engine().connect() as connection:
 
-    st.divider()
+                resultado = connection.execute(
+                    text("""
+                        SELECT
+                            a.id_animal AS "Código",
+                            a.nome AS "Animal",
+                            CASE
+                                WHEN a.especie = 'Outro'
+                                    THEN COALESCE(a.outra_especie, 'Outro')
+                                ELSE a.especie
+                            END AS "Espécie",
+                            a.raca AS "Raça",
+                            CASE
+                                WHEN a.sexo = 'F' THEN 'Feminino'
+                                WHEN a.sexo = 'M' THEN 'Masculino'
+                                WHEN a.sexo = 'I' THEN 'Indefinido'
+                                ELSE 'Não informado'
+                            END AS "Sexo",
+                            a.data_nascimento AS "Nascimento",
+                            hp.peso AS "Último peso",
+                            hp.unidade AS "Unidade",
+                            a.status_paciente AS "Situação",
+                            t.nome AS "Tutor responsável"
+                        FROM animais a
+                        INNER JOIN tutores t
+                            ON t.id_tutor = a.id_tutor
+                        LEFT JOIN LATERAL (
+                            SELECT peso, unidade
+                            FROM historico_peso
+                            WHERE id_animal = a.id_animal
+                            ORDER BY
+                                data_registro DESC,
+                                id_historico_peso DESC
+                            LIMIT 1
+                        ) hp ON TRUE
+                        WHERE
+                            :termo = ''
+                            OR a.nome ILIKE :busca
+                            OR a.especie ILIKE :busca
+                            OR COALESCE(a.outra_especie, '') ILIKE :busca
+                            OR COALESCE(a.raca, '') ILIKE :busca
+                            OR t.nome ILIKE :busca
+                            OR COALESCE(t.cpf, '') ILIKE :busca
+                        ORDER BY a.nome
+                    """),
+                    {
+                        "termo": busca.strip(),
+                        "busca": f"%{busca.strip()}%"
+                    }
+                )
 
-    st.subheader("🔎 Pesquisar animais")
+                dados = pd.DataFrame(
+                    resultado.fetchall(),
+                    columns=resultado.keys()
+                )
 
-    busca = st.text_input(
-        "Digite o nome do animal, espécie, raça, nome ou CPF do tutor",
-        placeholder="Ex.: Mel, Canina, Labrador, Maria ou CPF do tutor",
-        key="pesquisa_animais"
-    )
-
-    try:
-
-        with get_engine().connect() as connection:
-
-            resultado = connection.execute(
-                text("""
-                    SELECT
-                        a.id_animal AS "Código",
-                        a.nome AS "Animal",
-                        CASE
-                            WHEN a.especie = 'Outro'
-                                THEN COALESCE(a.outra_especie, 'Outro')
-                            ELSE a.especie
-                        END AS "Espécie",
-                        a.raca AS "Raça",
-                        CASE
-                            WHEN a.sexo = 'F' THEN 'Feminino'
-                            WHEN a.sexo = 'M' THEN 'Masculino'
-                            WHEN a.sexo = 'I' THEN 'Indefinido'
-                            ELSE 'Não informado'
-                        END AS "Sexo",
-                        a.data_nascimento AS "Nascimento",
-                        hp.peso AS "Último peso",
-                        hp.unidade AS "Unidade",
-                        a.status_paciente AS "Situação",
-                        t.nome AS "Tutor responsável"
-                    FROM animais a
-                    INNER JOIN tutores t
-                        ON t.id_tutor = a.id_tutor
-                    LEFT JOIN LATERAL (
-                        SELECT peso, unidade
-                        FROM historico_peso
-                        WHERE id_animal = a.id_animal
-                        ORDER BY
-                            data_registro DESC,
-                            id_historico_peso DESC
-                        LIMIT 1
-                    ) hp ON TRUE
-                    WHERE
-                        :termo = ''
-                        OR a.nome ILIKE :busca
-                        OR a.especie ILIKE :busca
-                        OR COALESCE(a.outra_especie, '') ILIKE :busca
-                        OR COALESCE(a.raca, '') ILIKE :busca
-                        OR t.nome ILIKE :busca
-                        OR COALESCE(t.cpf, '') ILIKE :busca
-                    ORDER BY a.nome
-                """),
-                {
-                    "termo": busca.strip(),
-                    "busca": f"%{busca.strip()}%"
-                }
+            st.metric(
+                "Total de animais encontrados",
+                len(dados)
             )
 
-            dados = pd.DataFrame(
-                resultado.fetchall(),
-                columns=resultado.keys()
-            )
+            if not dados.empty:
 
-        st.metric(
-            "Total de animais encontrados",
-            len(dados)
-        )
+                dados_exibicao = dados.copy()
 
-        if not dados.empty:
+                dados_exibicao["Situação"] = dados_exibicao["Situação"].map(
+                    {
+                        "Ativo": "🟢 Ativo",
+                        "Óbito": "⚫ Óbito",
+                        "Transferido": "🔵 Transferido"
+                    }
+                ).fillna(dados_exibicao["Situação"])
 
-            st.dataframe(
-                dados,
-                use_container_width=True,
-                hide_index=True
-            )
+                termo_pesquisa = busca.strip()
 
-        else:
+                coluna_tabela, coluna_ficha = st.columns(
+                    [1.3, 1],
+                    gap="large"
+                )
 
-            st.info(
-                "Nenhum animal encontrado."
-            )
-
-    except Exception as erro:
-
-        st.error(
-            f"Não foi possível consultar os animais: {erro}"
-        )
-
-    # ======================================
-    # EDIÇÃO DE ANIMAIS
-    # ======================================
-
-    st.divider()
-
-    st.subheader("✏️ Editar ficha do animal")
-
-    try:
-
-        animais = carregar_lista_animais()
-
-        opcoes = {
-            animal["id_animal"]: (
-                f'{animal["nome"]} — '
-                f'{animal["especie"]} — '
-                f'Tutor: {animal["nome_tutor"]} — '
-                f'Código {animal["id_animal"]}'
-            )
-            for animal in animais
-        }
-
-        animal_id = st.selectbox(
-            "Selecione o animal",
-            options=[None] + list(opcoes.keys()),
-            format_func=lambda valor: (
-                "Escolha um animal..."
-                if valor is None
-                else opcoes[valor]
-            ),
-            key="animal_edicao_id"
-        )
-
-        if animal_id is not None:
-
-            animal, alertas_atuais, ultimo_peso = carregar_animal(
-                animal_id
-            )
-
-            if animal:
-
-                # ======================================
-                # HISTÓRICO CLÍNICO
-                # ======================================
-
-                st.markdown("### 🩺 Histórico clínico")
-
-                historico = carregar_historico_clinico(animal_id)
-
-                if not historico:
-
-                    st.info(
-                        "Este animal ainda não possui consultas registradas."
-                    )
-
-                else:
+                with coluna_tabela:
 
                     st.caption(
-                        f"{len(historico)} consulta(s) encontrada(s) "
-                        "para este animal."
+                        "Clique em uma linha para ver a ficha completa "
+                        "do animal."
                     )
 
-                    for registro in historico:
-
-                        status = (registro["status"] or "").upper()
-                        data_agendada = formatar_data_hora(
-                            registro["data_hora"]
-                        )
-
-                        with st.expander(
-                            f"Consulta #{registro['id_consulta']} — "
-                            f"{status} — {data_agendada}",
-                            expanded=False
-                        ):
-
-                            coluna_data, coluna_status = st.columns(2)
-
-                            with coluna_data:
-                                st.write("**Data agendada**")
-                                st.write(data_agendada)
-
-                            with coluna_status:
-                                st.write("**Status**")
-                                st.write(status or "Não informado")
-
-                            coluna_tutor, coluna_veterinario = st.columns(2)
-
-                            with coluna_tutor:
-                                st.write("**Tutor responsável**")
-                                st.write(
-                                    registro["nome_tutor"] or "Não informado"
-                                )
-
-                            with coluna_veterinario:
-                                st.write("**Veterinário**")
-                                st.write(
-                                    registro["nome_veterinario"]
-                                    or "Não informado"
-                                )
-
-                            st.write("**Tipo de consulta**")
-                            st.write(
-                                registro["tipo_consulta"]
-                                or "Não informado"
-                            )
-
-                            if registro["motivo"]:
-                                st.write("**Motivo da consulta**")
-                                st.write(registro["motivo"])
-
-                            if status == "REALIZADA":
-                                st.write("**Data de realização**")
-                                st.write(
-                                    formatar_data_hora(
-                                        registro["data_realizada"]
-                                    )
-                                )
-
-                            elif status == "CANCELADA":
-                                st.write("**Data do cancelamento**")
-                                st.write(
-                                    formatar_data_hora(
-                                        registro["data_cancelamento"]
-                                    )
-                                )
-
-                            st.divider()
-                            st.write("**Diagnóstico**")
-                            st.write(
-                                registro["diagnostico"]
-                                or "Não informado"
-                            )
-
-                            st.write("**Procedimentos**")
-                            st.write(
-                                registro["procedimentos"]
-                                or "Não informado"
-                            )
-
-                            st.write("**Observações clínicas**")
-                            st.write(
-                                registro["observacoes"]
-                                or "Não informado"
-                            )
-
-                st.divider()
-
-                st.markdown(
-                    "#### Cadastro e identificação"
-                )
-
-                tutores = carregar_tutores()
-
-                tutores_opcoes = {
-                    tutor["id_tutor"]: tutor["nome"]
-                    for tutor in tutores
-                }
-
-                tutor_atual = animal["id_tutor"]
-
-                tutor_edicao = st.selectbox(
-                    "Tutor responsável *",
-                    options=list(tutores_opcoes.keys()),
-                    format_func=lambda valor: tutores_opcoes[valor],
-                    index=(
-                        list(tutores_opcoes.keys()).index(tutor_atual)
-                        if tutor_atual in tutores_opcoes
-                        else 0
-                    ),
-                    key=f"edit_tutor_{animal_id}"
-                )
-
-                nome_edicao = st.text_input(
-                    "Nome do animal *",
-                    value=animal["nome"] or "",
-                    key=f"edit_nome_{animal_id}"
-                )
-
-                especie_atual, outra_atual = interpretar_especie(
-                    animal["especie"],
-                    animal["outra_especie"]
-                )
-
-                especie_edicao = st.selectbox(
-                    "Espécie *",
-                    options=ESPECIES,
-                    index=ESPECIES.index(especie_atual),
-                    key=f"edit_especie_{animal_id}"
-                )
-
-                outra_especie_edicao = ""
-
-                if especie_edicao == "Outro":
-
-                    outra_especie_edicao = st.text_input(
-                        "Informe a espécie *",
-                        value=outra_atual,
-                        key=f"edit_outra_especie_{animal_id}"
+                    evento = st.dataframe(
+                        dados_exibicao,
+                        use_container_width=True,
+                        hide_index=True,
+                        on_select="rerun",
+                        selection_mode="single-row",
+                        column_order=[
+                            "Animal",
+                            "Espécie",
+                            "Raça",
+                            "Tutor responsável",
+                            "Situação"
+                        ]
                     )
 
-                racas_edicao = carregar_racas(
-                    especie_edicao
-                )
+                linhas_selecionadas = list(evento.selection.rows)
 
-                raca_atual = animal["raca"] or ""
+                posicao = None
 
-                if (
-                    raca_atual
-                    and raca_atual not in racas_edicao
-                ):
-                    racas_edicao.append(raca_atual)
+                if linhas_selecionadas:
+                    posicao = linhas_selecionadas[0]
+                elif termo_pesquisa:
+                    posicao = 0
 
-                racas_edicao.append(
-                    OPCAO_OUTRA_RACA
-                )
+                if posicao is not None and posicao >= len(dados):
+                    posicao = 0
 
-                raca_edicao_opcao = st.selectbox(
-                    "Raça",
-                    options=racas_edicao,
-                    index=(
-                        racas_edicao.index(raca_atual)
-                        if raca_atual in racas_edicao
-                        else 0
-                    ),
-                    key=f"edit_raca_{animal_id}"
-                )
+                with coluna_ficha:
 
-                outra_raca_edicao = ""
+                    if posicao is None:
 
-                if raca_edicao_opcao == OPCAO_OUTRA_RACA:
-
-                    outra_raca_edicao = st.text_input(
-                        "Informe a raça",
-                        value=(
-                            raca_atual
-                            if raca_atual not in racas_edicao
-                            else ""
-                        ),
-                        key=f"edit_outra_raca_{animal_id}"
-                    )
-
-                raca_final_edicao = (
-                    normalizar_iniciais(outra_raca_edicao)
-                    if raca_edicao_opcao == OPCAO_OUTRA_RACA
-                    else raca_edicao_opcao
-                )
-
-                sexo_atual = animal["sexo"] or ""
-
-                sexo_edicao = st.selectbox(
-                    "Sexo",
-                    options=list(SEXOS.keys()),
-                    format_func=lambda valor: SEXOS[valor],
-                    index=(
-                        list(SEXOS.keys()).index(sexo_atual)
-                        if sexo_atual in SEXOS
-                        else 0
-                    ),
-                    key=f"edit_sexo_{animal_id}"
-                )
-
-                data_edicao = st.date_input(
-                    "Data de nascimento",
-                    value=animal["data_nascimento"],
-                    format="DD/MM/YYYY",
-                    key=f"edit_data_{animal_id}"
-                )
-
-                idade_estimada_edicao = st.checkbox(
-                    "A data de nascimento é estimada?",
-                    value=animal["idade_estimada"],
-                    key=f"edit_idade_estimada_{animal_id}"
-                )
-
-                st.divider()
-
-                st.markdown(
-                    "#### Características físicas"
-                )
-
-                pelagem_edicao = st.text_input(
-                    "Pelagem / Cor",
-                    value=animal["pelagem_cor"] or "",
-                    key=f"edit_pelagem_{animal_id}"
-                )
-
-                porte_atual = animal["porte"] or "Não informado"
-
-                opcoes_porte = ["Não informado"] + PORTES
-
-                porte_edicao = st.selectbox(
-                    "Porte",
-                    options=opcoes_porte,
-                    index=(
-                        opcoes_porte.index(porte_atual)
-                        if porte_atual in opcoes_porte
-                        else 0
-                    ),
-                    key=f"edit_porte_{animal_id}"
-                )
-
-                st.divider()
-
-                st.markdown(
-                    "#### Reprodução e identificação"
-                )
-
-                castrado_atual = (
-                    animal["castrado"] or "Não informado"
-                )
-
-                castrado_edicao = st.selectbox(
-                    "Castrado?",
-                    options=STATUS_REPRODUTIVOS,
-                    index=STATUS_REPRODUTIVOS.index(castrado_atual),
-                    key=f"edit_castrado_{animal_id}"
-                )
-
-                data_castracao_edicao = st.date_input(
-                    "Data da castração",
-                    value=(
-                        animal["data_castracao"]
-                        if castrado_edicao == "Sim"
-                        else None
-                    ),
-                    format="DD/MM/YYYY",
-                    disabled=castrado_edicao != "Sim",
-                    key=f"edit_data_castracao_{animal_id}"
-                )
-
-                microchip_edicao = st.text_input(
-                    "Microchip",
-                    value=animal["microchip"] or "",
-                    key=f"edit_microchip_{animal_id}"
-                )
-
-                rga_edicao = st.text_input(
-                    "RGA / Pedigree",
-                    value=animal["rga_pedigree"] or "",
-                    key=f"edit_rga_{animal_id}"
-                )
-
-                st.divider()
-
-                st.markdown(
-                    "#### Saúde e manejo"
-                )
-
-                alergias_edicao = st.text_area(
-                    "Alergias e restrições",
-                    value=animal["alergias_restricoes"] or "",
-                    key=f"edit_alergias_{animal_id}"
-                )
-
-                alertas_edicao = st.multiselect(
-                    "Temperamento / Alertas de manejo",
-                    options=ALERTAS_MANEJO,
-                    default=alertas_atuais,
-                    key=f"edit_alertas_{animal_id}"
-                )
-
-                status_atual = (
-                    animal["status_paciente"] or "Ativo"
-                )
-
-                status_edicao = st.selectbox(
-                    "Situação do paciente",
-                    options=STATUS_PACIENTE,
-                    index=STATUS_PACIENTE.index(status_atual),
-                    key=f"edit_status_{animal_id}"
-                )
-
-                st.divider()
-
-                st.markdown(
-                    "#### Histórico de peso"
-                )
-
-                if ultimo_peso:
-
-                    st.info(
-                        f"Última medição: {ultimo_peso['peso']} "
-                        f"{ultimo_peso['unidade']} — "
-                        f"{ultimo_peso['data_registro'].strftime('%d/%m/%Y %H:%M')}"
-                    )
-
-                else:
-
-                    st.info(
-                        "Este animal ainda não possui histórico de peso."
-                    )
-
-                coluna_peso, coluna_unidade = st.columns([2, 1])
-
-                with coluna_peso:
-
-                    novo_peso = st.text_input(
-                        "Nova medição de peso",
-                        placeholder="Deixe em branco se não deseja registrar",
-                        key=f"edit_novo_peso_{animal_id}"
-                    )
-
-                with coluna_unidade:
-
-                    nova_unidade = st.selectbox(
-                        "Unidade",
-                        options=["kg", "g"],
-                        key=f"edit_unidade_peso_{animal_id}"
-                    )
-
-                st.divider()
-
-                st.markdown(
-                    "#### Foto do animal"
-                )
-
-                if animal["foto_caminho"]:
-
-                    caminho_atual = (
-                        Path(__file__).resolve().parent.parent
-                        / animal["foto_caminho"]
-                    )
-
-                    if caminho_atual.exists():
-
-                        st.image(
-                            str(caminho_atual),
-                            width=180
-                        )
-
-                nova_foto = st.file_uploader(
-                    "Adicionar ou substituir foto",
-                    type=["jpg", "jpeg", "png", "webp"],
-                    key=f"edit_foto_{animal_id}"
-                )
-
-                salvar_edicao = st.button(
-                    "Salvar alterações",
-                    type="primary",
-                    use_container_width=True,
-                    key=f"salvar_edit_{animal_id}"
-                )
-
-                if salvar_edicao:
-
-                    nome_final = normalizar_iniciais(
-                        nome_edicao
-                    )
-
-                    especie_final_edicao = (
-                        "Outro"
-                        if especie_edicao == "Outro"
-                        else especie_edicao
-                    )
-
-                    outra_especie_final_edicao = (
-                        normalizar_iniciais(
-                            outra_especie_edicao
-                        )
-                        if especie_edicao == "Outro"
-                        else None
-                    )
-
-                    if not validar_nome_animal(nome_final):
-
-                        st.error(
-                            "Informe um nome válido."
-                        )
-
-                    elif (
-                        especie_edicao == "Outro"
-                        and not validar_especie_personalizada(
-                            outra_especie_edicao
-                        )
-                    ):
-
-                        st.error(
-                            "Informe uma espécie válida."
-                        )
-
-                    elif not validar_microchip(microchip_edicao):
-
-                        st.error(
-                            "O microchip deve conter somente números."
-                        )
-
-                    elif (
-                        castrado_edicao != "Sim"
-                        and data_castracao_edicao is not None
-                    ):
-
-                        st.error(
-                            "A data de castração só pode ser informada "
-                            "quando o animal está castrado."
-                        )
-
-                    elif (
-                        novo_peso.strip()
-                        and converter_peso(novo_peso) is None
-                    ):
-
-                        st.error(
-                            "Informe um peso válido maior que zero."
-                        )
-
-                    elif (
-                        raca_edicao_opcao == OPCAO_OUTRA_RACA
-                        and not raca_final_edicao
-                    ):
-
-                        st.error(
-                            "Informe a raça."
+                        estado_vazio(
+                            "🐾",
+                            "Pesquise um animal ou selecione uma linha "
+                            "da tabela para ver a ficha completa."
                         )
 
                     else:
 
+                        id_selecionado = int(dados.iloc[posicao]["Código"])
+
+                        st.button(
+                            "✏️ Editar ficha deste animal",
+                            type="primary",
+                            use_container_width=True,
+                            on_click=abrir_edicao_animal,
+                            args=(id_selecionado,),
+                            key="btn_editar_animal"
+                        )
+
                         try:
 
-                            with get_engine().begin() as connection:
-
-                                # Verifica se a alteração criaria
-                                # um cadastro duplicado.
-                                if verificar_animal_duplicado(
-                                    connection,
-                                    tutor_edicao,
-                                    nome_final,
-                                    especie_final_edicao,
-                                    outra_especie_final_edicao,
-                                    animal_id
-                                ):
-
-                                    raise ValueError(
-                                        "Já existe outro animal com "
-                                        "esse nome e espécie para "
-                                        "o tutor selecionado."
-                                    )
-
-                                connection.execute(
-                                    text("""
-                                        UPDATE animais
-                                        SET
-                                            id_tutor = :tutor,
-                                            nome = :nome,
-                                            especie = :especie,
-                                            outra_especie = :outra_especie,
-                                            raca = :raca,
-                                            sexo = :sexo,
-                                            data_nascimento = :data,
-                                            pelagem_cor = :pelagem,
-                                            idade_estimada = :idade_estimada,
-                                            castrado = :castrado,
-                                            data_castracao = :data_castracao,
-                                            microchip = :microchip,
-                                            rga_pedigree = :rga,
-                                            porte = :porte,
-                                            alergias_restricoes = :alergias,
-                                            status_paciente = :status
-                                        WHERE id_animal = :id
-                                    """),
-                                    {
-                                        "tutor": tutor_edicao,
-                                        "nome": nome_final,
-                                        "especie": especie_final_edicao,
-                                        "outra_especie": outra_especie_final_edicao,
-                                        "raca": raca_final_edicao or None,
-                                        "sexo": sexo_edicao or None,
-                                        "data": data_edicao,
-                                        "pelagem": pelagem_edicao.strip() or None,
-                                        "idade_estimada": idade_estimada_edicao,
-                                        "castrado": castrado_edicao,
-                                        "data_castracao": (
-                                            data_castracao_edicao
-                                            if castrado_edicao == "Sim"
-                                            else None
-                                        ),
-                                        "microchip": microchip_edicao.strip() or None,
-                                        "rga": rga_edicao.strip() or None,
-                                        "porte": (
-                                            porte_edicao
-                                            if porte_edicao != "Não informado"
-                                            else None
-                                        ),
-                                        "alergias": alergias_edicao.strip() or None,
-                                        "status": status_edicao,
-                                        "id": animal_id
-                                    }
-                                )
-
-                                salvar_alertas(
-                                    connection,
-                                    animal_id,
-                                    alertas_edicao
-                                )
-
-                                if novo_peso.strip():
-
-                                    peso_novo_kg = converter_para_kg(
-                                        novo_peso,
-                                        nova_unidade
-                                    )
-
-                                    peso_atual_kg = None
-
-                                    if ultimo_peso:
-
-                                        peso_atual_kg = converter_para_kg(
-                                            ultimo_peso["peso"],
-                                            ultimo_peso["unidade"]
-                                        )
-
-                                    if peso_novo_kg != peso_atual_kg:
-
-                                        registrar_peso(
-                                            connection,
-                                            animal_id,
-                                            novo_peso,
-                                            nova_unidade,
-                                            "Nova medição registrada na edição da ficha",
-                                            "Manual"
-                                        )
-
-                                if nova_foto is not None:
-
-                                    caminho_foto = salvar_foto(
-                                        nova_foto,
-                                        animal_id
-                                    )
-
-                                    connection.execute(
-                                        text("""
-                                            UPDATE animais
-                                            SET foto_caminho = :caminho
-                                            WHERE id_animal = :id
-                                        """),
-                                        {
-                                            "caminho": caminho_foto,
-                                            "id": animal_id
-                                        }
-                                    )
-
-                            st.session_state[
-                                "mensagem_animal_editado"
-                            ] = "Ficha do animal atualizada com sucesso!"
-
-                            st.rerun()
-
-                        except ValueError as erro:
-
-                            st.error(str(erro))
-
-                        except IntegrityError as erro:
-
-                            st.error(tratar_erro_integridade(erro))
+                            render_ficha_animal(id_selecionado)
 
                         except Exception as erro:
 
                             st.error(
-                                f"Não foi possível atualizar a ficha: {erro}"
+                                f"Não foi possível carregar a ficha: {erro}"
                             )
 
-    except Exception as erro:
+            else:
 
-        st.error(
-            f"Não foi possível carregar os animais: {erro}"
-        )
+                st.info(
+                    "Nenhum animal encontrado."
+                )
 
-    # ======================================
-    # CONFIRMAÇÃO DA EDIÇÃO
-    # ======================================
+        except Exception as erro:
 
-    if st.session_state.get("mensagem_animal_editado"):
+            st.error(
+                f"Não foi possível consultar os animais: {erro}"
+            )
 
-        st.success(
-            st.session_state["mensagem_animal_editado"]
-        )
+    if secao == SECAO_EDICAO:
 
-        st.session_state.pop(
-            "mensagem_animal_editado",
-            None
-        )
+        # ======================================
+        # EDIÇÃO DE ANIMAIS
+        # ======================================
+
+
+
+        try:
+
+            animais = carregar_lista_animais()
+
+            opcoes = {
+                animal["id_animal"]: (
+                    f'{animal["nome"]} — '
+                    f'{animal["especie"]} — '
+                    f'Tutor: {animal["nome_tutor"]} — '
+                    f'Código {animal["id_animal"]}'
+                )
+                for animal in animais
+            }
+
+            animal_id = st.selectbox(
+                "Selecione o animal",
+                options=[None] + list(opcoes.keys()),
+                format_func=lambda valor: (
+                    "Escolha um animal..."
+                    if valor is None
+                    else opcoes[valor]
+                ),
+                key="animal_edicao_id"
+            )
+
+            if animal_id is not None:
+
+                animal, alertas_atuais, ultimo_peso = carregar_animal(
+                    animal_id
+                )
+
+                if animal:
+
+                    # ======================================
+                    # HISTÓRICO CLÍNICO
+                    # ======================================
+
+                    st.markdown("### 🩺 Histórico clínico")
+
+                    historico = carregar_historico_clinico(animal_id)
+
+                    if not historico:
+
+                        st.info(
+                            "Este animal ainda não possui consultas registradas."
+                        )
+
+                    else:
+
+                        st.caption(
+                            f"{len(historico)} consulta(s) encontrada(s) "
+                            "para este animal."
+                        )
+
+                        for registro in historico:
+
+                            status = (registro["status"] or "").upper()
+                            data_agendada = formatar_data_hora(
+                                registro["data_hora"]
+                            )
+
+                            with st.expander(
+                                f"Consulta #{registro['id_consulta']} — "
+                                f"{status} — {data_agendada}",
+                                expanded=False
+                            ):
+
+                                coluna_data, coluna_status = st.columns(2)
+
+                                with coluna_data:
+                                    st.write("**Data agendada**")
+                                    st.write(data_agendada)
+
+                                with coluna_status:
+                                    st.write("**Status**")
+                                    st.write(status or "Não informado")
+
+                                coluna_tutor, coluna_veterinario = st.columns(2)
+
+                                with coluna_tutor:
+                                    st.write("**Tutor responsável**")
+                                    st.write(
+                                        registro["nome_tutor"] or "Não informado"
+                                    )
+
+                                with coluna_veterinario:
+                                    st.write("**Veterinário**")
+                                    st.write(
+                                        registro["nome_veterinario"]
+                                        or "Não informado"
+                                    )
+
+                                st.write("**Tipo de consulta**")
+                                st.write(
+                                    registro["tipo_consulta"]
+                                    or "Não informado"
+                                )
+
+                                if registro["motivo"]:
+                                    st.write("**Motivo da consulta**")
+                                    st.write(registro["motivo"])
+
+                                if status == "REALIZADA":
+                                    st.write("**Data de realização**")
+                                    st.write(
+                                        formatar_data_hora(
+                                            registro["data_realizada"]
+                                        )
+                                    )
+
+                                elif status == "CANCELADA":
+                                    st.write("**Data do cancelamento**")
+                                    st.write(
+                                        formatar_data_hora(
+                                            registro["data_cancelamento"]
+                                        )
+                                    )
+
+                                st.divider()
+                                st.write("**Diagnóstico**")
+                                st.write(
+                                    registro["diagnostico"]
+                                    or "Não informado"
+                                )
+
+                                st.write("**Procedimentos**")
+                                st.write(
+                                    registro["procedimentos"]
+                                    or "Não informado"
+                                )
+
+                                st.write("**Observações clínicas**")
+                                st.write(
+                                    registro["observacoes"]
+                                    or "Não informado"
+                                )
+
+                    st.divider()
+
+                    st.markdown(
+                        "#### Cadastro e identificação"
+                    )
+
+                    tutores = carregar_tutores()
+
+                    tutores_opcoes = {
+                        tutor["id_tutor"]: tutor["nome"]
+                        for tutor in tutores
+                    }
+
+                    tutor_atual = animal["id_tutor"]
+
+                    tutor_edicao = st.selectbox(
+                        "Tutor responsável *",
+                        options=list(tutores_opcoes.keys()),
+                        format_func=lambda valor: tutores_opcoes[valor],
+                        index=(
+                            list(tutores_opcoes.keys()).index(tutor_atual)
+                            if tutor_atual in tutores_opcoes
+                            else 0
+                        ),
+                        key=f"edit_tutor_{animal_id}"
+                    )
+
+                    nome_edicao = st.text_input(
+                        "Nome do animal *",
+                        value=animal["nome"] or "",
+                        key=f"edit_nome_{animal_id}"
+                    )
+
+                    especie_atual, outra_atual = interpretar_especie(
+                        animal["especie"],
+                        animal["outra_especie"]
+                    )
+
+                    especie_edicao = st.selectbox(
+                        "Espécie *",
+                        options=ESPECIES,
+                        index=ESPECIES.index(especie_atual),
+                        key=f"edit_especie_{animal_id}"
+                    )
+
+                    outra_especie_edicao = ""
+
+                    if especie_edicao == "Outro":
+
+                        outra_especie_edicao = st.text_input(
+                            "Informe a espécie *",
+                            value=outra_atual,
+                            key=f"edit_outra_especie_{animal_id}"
+                        )
+
+                    racas_edicao = carregar_racas(
+                        especie_edicao
+                    )
+
+                    raca_atual = animal["raca"] or ""
+
+                    if (
+                        raca_atual
+                        and raca_atual not in racas_edicao
+                    ):
+                        racas_edicao.append(raca_atual)
+
+                    racas_edicao.append(
+                        OPCAO_OUTRA_RACA
+                    )
+
+                    raca_edicao_opcao = st.selectbox(
+                        "Raça",
+                        options=racas_edicao,
+                        index=(
+                            racas_edicao.index(raca_atual)
+                            if raca_atual in racas_edicao
+                            else 0
+                        ),
+                        key=f"edit_raca_{animal_id}"
+                    )
+
+                    outra_raca_edicao = ""
+
+                    if raca_edicao_opcao == OPCAO_OUTRA_RACA:
+
+                        outra_raca_edicao = st.text_input(
+                            "Informe a raça",
+                            value=(
+                                raca_atual
+                                if raca_atual not in racas_edicao
+                                else ""
+                            ),
+                            key=f"edit_outra_raca_{animal_id}"
+                        )
+
+                    raca_final_edicao = (
+                        normalizar_iniciais(outra_raca_edicao)
+                        if raca_edicao_opcao == OPCAO_OUTRA_RACA
+                        else raca_edicao_opcao
+                    )
+
+                    sexo_atual = animal["sexo"] or ""
+
+                    sexo_edicao = st.selectbox(
+                        "Sexo",
+                        options=list(SEXOS.keys()),
+                        format_func=lambda valor: SEXOS[valor],
+                        index=(
+                            list(SEXOS.keys()).index(sexo_atual)
+                            if sexo_atual in SEXOS
+                            else 0
+                        ),
+                        key=f"edit_sexo_{animal_id}"
+                    )
+
+                    data_edicao = st.date_input(
+                        "Data de nascimento",
+                        value=animal["data_nascimento"],
+                        format="DD/MM/YYYY",
+                        key=f"edit_data_{animal_id}"
+                    )
+
+                    idade_estimada_edicao = st.checkbox(
+                        "A data de nascimento é estimada?",
+                        value=animal["idade_estimada"],
+                        key=f"edit_idade_estimada_{animal_id}"
+                    )
+
+                    st.divider()
+
+                    st.markdown(
+                        "#### Características físicas"
+                    )
+
+                    pelagem_edicao = st.text_input(
+                        "Pelagem / Cor",
+                        value=animal["pelagem_cor"] or "",
+                        key=f"edit_pelagem_{animal_id}"
+                    )
+
+                    porte_atual = animal["porte"] or "Não informado"
+
+                    opcoes_porte = ["Não informado"] + PORTES
+
+                    porte_edicao = st.selectbox(
+                        "Porte",
+                        options=opcoes_porte,
+                        index=(
+                            opcoes_porte.index(porte_atual)
+                            if porte_atual in opcoes_porte
+                            else 0
+                        ),
+                        key=f"edit_porte_{animal_id}"
+                    )
+
+                    st.divider()
+
+                    st.markdown(
+                        "#### Reprodução e identificação"
+                    )
+
+                    castrado_atual = (
+                        animal["castrado"] or "Não informado"
+                    )
+
+                    castrado_edicao = st.selectbox(
+                        "Castrado?",
+                        options=STATUS_REPRODUTIVOS,
+                        index=STATUS_REPRODUTIVOS.index(castrado_atual),
+                        key=f"edit_castrado_{animal_id}"
+                    )
+
+                    data_castracao_edicao = st.date_input(
+                        "Data da castração",
+                        value=(
+                            animal["data_castracao"]
+                            if castrado_edicao == "Sim"
+                            else None
+                        ),
+                        format="DD/MM/YYYY",
+                        disabled=castrado_edicao != "Sim",
+                        key=f"edit_data_castracao_{animal_id}"
+                    )
+
+                    microchip_edicao = st.text_input(
+                        "Microchip",
+                        value=animal["microchip"] or "",
+                        key=f"edit_microchip_{animal_id}"
+                    )
+
+                    rga_edicao = st.text_input(
+                        "RGA / Pedigree",
+                        value=animal["rga_pedigree"] or "",
+                        key=f"edit_rga_{animal_id}"
+                    )
+
+                    st.divider()
+
+                    st.markdown(
+                        "#### Saúde e manejo"
+                    )
+
+                    alergias_edicao = st.text_area(
+                        "Alergias e restrições",
+                        value=animal["alergias_restricoes"] or "",
+                        key=f"edit_alergias_{animal_id}"
+                    )
+
+                    alertas_edicao = st.multiselect(
+                        "Temperamento / Alertas de manejo",
+                        options=ALERTAS_MANEJO,
+                        default=alertas_atuais,
+                        key=f"edit_alertas_{animal_id}"
+                    )
+
+                    status_atual = (
+                        animal["status_paciente"] or "Ativo"
+                    )
+
+                    status_edicao = st.selectbox(
+                        "Situação do paciente",
+                        options=STATUS_PACIENTE,
+                        index=STATUS_PACIENTE.index(status_atual),
+                        key=f"edit_status_{animal_id}"
+                    )
+
+                    st.divider()
+
+                    st.markdown(
+                        "#### Histórico de peso"
+                    )
+
+                    if ultimo_peso:
+
+                        st.info(
+                            f"Última medição: {ultimo_peso['peso']} "
+                            f"{ultimo_peso['unidade']} — "
+                            f"{ultimo_peso['data_registro'].strftime('%d/%m/%Y %H:%M')}"
+                        )
+
+                    else:
+
+                        st.info(
+                            "Este animal ainda não possui histórico de peso."
+                        )
+
+                    coluna_peso, coluna_unidade = st.columns([2, 1])
+
+                    with coluna_peso:
+
+                        novo_peso = st.text_input(
+                            "Nova medição de peso",
+                            placeholder="Deixe em branco se não deseja registrar",
+                            key=f"edit_novo_peso_{animal_id}"
+                        )
+
+                    with coluna_unidade:
+
+                        nova_unidade = st.selectbox(
+                            "Unidade",
+                            options=["kg", "g"],
+                            key=f"edit_unidade_peso_{animal_id}"
+                        )
+
+                    st.divider()
+
+                    st.markdown(
+                        "#### Foto do animal"
+                    )
+
+                    if animal["foto_caminho"]:
+
+                        caminho_atual = (
+                            Path(__file__).resolve().parent.parent
+                            / animal["foto_caminho"]
+                        )
+
+                        if caminho_atual.exists():
+
+                            st.image(
+                                str(caminho_atual),
+                                width=180
+                            )
+
+                    nova_foto = st.file_uploader(
+                        "Adicionar ou substituir foto",
+                        type=["jpg", "jpeg", "png", "webp"],
+                        key=f"edit_foto_{animal_id}"
+                    )
+
+                    salvar_edicao = st.button(
+                        "Salvar alterações",
+                        type="primary",
+                        use_container_width=True,
+                        key=f"salvar_edit_{animal_id}"
+                    )
+
+                    if salvar_edicao:
+
+                        nome_final = normalizar_iniciais(
+                            nome_edicao
+                        )
+
+                        especie_final_edicao = (
+                            "Outro"
+                            if especie_edicao == "Outro"
+                            else especie_edicao
+                        )
+
+                        outra_especie_final_edicao = (
+                            normalizar_iniciais(
+                                outra_especie_edicao
+                            )
+                            if especie_edicao == "Outro"
+                            else None
+                        )
+
+                        if not validar_nome_animal(nome_final):
+
+                            st.error(
+                                "Informe um nome válido."
+                            )
+
+                        elif (
+                            especie_edicao == "Outro"
+                            and not validar_especie_personalizada(
+                                outra_especie_edicao
+                            )
+                        ):
+
+                            st.error(
+                                "Informe uma espécie válida."
+                            )
+
+                        elif not validar_microchip(microchip_edicao):
+
+                            st.error(
+                                "O microchip deve conter somente números."
+                            )
+
+                        elif (
+                            castrado_edicao != "Sim"
+                            and data_castracao_edicao is not None
+                        ):
+
+                            st.error(
+                                "A data de castração só pode ser informada "
+                                "quando o animal está castrado."
+                            )
+
+                        elif (
+                            novo_peso.strip()
+                            and converter_peso(novo_peso) is None
+                        ):
+
+                            st.error(
+                                "Informe um peso válido maior que zero."
+                            )
+
+                        elif (
+                            raca_edicao_opcao == OPCAO_OUTRA_RACA
+                            and not raca_final_edicao
+                        ):
+
+                            st.error(
+                                "Informe a raça."
+                            )
+
+                        else:
+
+                            try:
+
+                                with get_engine().begin() as connection:
+
+                                    # Verifica se a alteração criaria
+                                    # um cadastro duplicado.
+                                    if verificar_animal_duplicado(
+                                        connection,
+                                        tutor_edicao,
+                                        nome_final,
+                                        especie_final_edicao,
+                                        outra_especie_final_edicao,
+                                        animal_id
+                                    ):
+
+                                        raise ValueError(
+                                            "Já existe outro animal com "
+                                            "esse nome e espécie para "
+                                            "o tutor selecionado."
+                                        )
+
+                                    connection.execute(
+                                        text("""
+                                            UPDATE animais
+                                            SET
+                                                id_tutor = :tutor,
+                                                nome = :nome,
+                                                especie = :especie,
+                                                outra_especie = :outra_especie,
+                                                raca = :raca,
+                                                sexo = :sexo,
+                                                data_nascimento = :data,
+                                                pelagem_cor = :pelagem,
+                                                idade_estimada = :idade_estimada,
+                                                castrado = :castrado,
+                                                data_castracao = :data_castracao,
+                                                microchip = :microchip,
+                                                rga_pedigree = :rga,
+                                                porte = :porte,
+                                                alergias_restricoes = :alergias,
+                                                status_paciente = :status
+                                            WHERE id_animal = :id
+                                        """),
+                                        {
+                                            "tutor": tutor_edicao,
+                                            "nome": nome_final,
+                                            "especie": especie_final_edicao,
+                                            "outra_especie": outra_especie_final_edicao,
+                                            "raca": raca_final_edicao or None,
+                                            "sexo": sexo_edicao or None,
+                                            "data": data_edicao,
+                                            "pelagem": pelagem_edicao.strip() or None,
+                                            "idade_estimada": idade_estimada_edicao,
+                                            "castrado": castrado_edicao,
+                                            "data_castracao": (
+                                                data_castracao_edicao
+                                                if castrado_edicao == "Sim"
+                                                else None
+                                            ),
+                                            "microchip": microchip_edicao.strip() or None,
+                                            "rga": rga_edicao.strip() or None,
+                                            "porte": (
+                                                porte_edicao
+                                                if porte_edicao != "Não informado"
+                                                else None
+                                            ),
+                                            "alergias": alergias_edicao.strip() or None,
+                                            "status": status_edicao,
+                                            "id": animal_id
+                                        }
+                                    )
+
+                                    salvar_alertas(
+                                        connection,
+                                        animal_id,
+                                        alertas_edicao
+                                    )
+
+                                    if novo_peso.strip():
+
+                                        peso_novo_kg = converter_para_kg(
+                                            novo_peso,
+                                            nova_unidade
+                                        )
+
+                                        peso_atual_kg = None
+
+                                        if ultimo_peso:
+
+                                            peso_atual_kg = converter_para_kg(
+                                                ultimo_peso["peso"],
+                                                ultimo_peso["unidade"]
+                                            )
+
+                                        if peso_novo_kg != peso_atual_kg:
+
+                                            registrar_peso(
+                                                connection,
+                                                animal_id,
+                                                novo_peso,
+                                                nova_unidade,
+                                                "Nova medição registrada na edição da ficha",
+                                                "Manual"
+                                            )
+
+                                    if nova_foto is not None:
+
+                                        caminho_foto = salvar_foto(
+                                            nova_foto,
+                                            animal_id
+                                        )
+
+                                        connection.execute(
+                                            text("""
+                                                UPDATE animais
+                                                SET foto_caminho = :caminho
+                                                WHERE id_animal = :id
+                                            """),
+                                            {
+                                                "caminho": caminho_foto,
+                                                "id": animal_id
+                                            }
+                                        )
+
+                                st.session_state[
+                                    "mensagem_animal_editado"
+                                ] = "Ficha do animal atualizada com sucesso!"
+
+                                st.rerun()
+
+                            except ValueError as erro:
+
+                                st.error(str(erro))
+
+                            except IntegrityError as erro:
+
+                                st.error(tratar_erro_integridade(erro))
+
+                            except Exception as erro:
+
+                                st.error(
+                                    f"Não foi possível atualizar a ficha: {erro}"
+                                )
+
+        except Exception as erro:
+
+            st.error(
+                f"Não foi possível carregar os animais: {erro}"
+            )
+
+        # ======================================
+        # CONFIRMAÇÃO DA EDIÇÃO
+        # ======================================
+
+        if st.session_state.get("mensagem_animal_editado"):
+
+            st.success(
+                st.session_state["mensagem_animal_editado"]
+            )
+
+            st.session_state.pop(
+                "mensagem_animal_editado",
+                None
+            )
+

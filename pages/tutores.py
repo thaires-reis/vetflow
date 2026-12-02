@@ -7,6 +7,11 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from database import get_engine
+from ui import (
+    cabecalho_pagina,
+    navegacao_secoes,
+    manter_estado
+)
 
 
 # ==========================================
@@ -501,9 +506,24 @@ def carregar_tutor_edicao():
         )
 
 
+SECAO_PESQUISA = "🔎 Pesquisar"
+SECAO_CADASTRO = "➕ Cadastrar"
+SECAO_EDICAO = "✏️ Editar"
+
+
 # ==========================================
 # LIMPAR EDIÇÃO
 # ==========================================
+
+def abrir_edicao_tutor(id_tutor):
+    """Vai para a seção de edição já com o tutor selecionado e carregado."""
+
+    st.session_state["editar_tutor_selecionado"] = id_tutor
+
+    carregar_tutor_edicao()
+
+    st.session_state["secao_tutores"] = SECAO_EDICAO
+
 
 def limpar_tutor_edicao():
 
@@ -528,19 +548,28 @@ def limpar_tutor_edicao():
 
 def render_tutores():
 
-    st.title("👥 Gestão de Tutores")
-
-    st.write(
+    cabecalho_pagina(
+        "👥",
+        "Tutores",
         "Consulte, pesquise e cadastre os tutores da clínica."
     )
 
-    st.divider()
+    manter_estado(
+        "pesquisa_tutores"
+    )
+
+    secao = navegacao_secoes(
+        [SECAO_PESQUISA, SECAO_CADASTRO, SECAO_EDICAO],
+        "secao_tutores"
+    )
+
+
 
     # ==========================================
     # CADASTRO DE TUTORES
     # ==========================================
 
-    with st.expander("➕ Cadastrar novo tutor"):
+    if secao == SECAO_CADASTRO:
 
         st.subheader("Dados do tutor")
 
@@ -891,516 +920,427 @@ def render_tutores():
                         f"Não foi possível cadastrar o tutor: {erro}"
                     )
 
-    # ==========================================
-    # MENSAGEM DE SUCESSO DO CADASTRO
-    # ==========================================
 
-    if st.session_state.get("tutor_cadastrado", False):
+    if secao == SECAO_CADASTRO:
 
-        st.success("Tutor cadastrado com sucesso!")
+        # ==========================================
+        # MENSAGEM DE SUCESSO DO CADASTRO
+        # ==========================================
 
-        st.session_state["tutor_cadastrado"] = False
+        if st.session_state.get("tutor_cadastrado", False):
 
-    st.divider()
+            st.success("Tutor cadastrado com sucesso!")
 
-    # ==========================================
-    # PESQUISA DE TUTORES
-    # ==========================================
+            st.session_state["tutor_cadastrado"] = False
 
-    st.subheader("🔎 Pesquisar tutores")
+    if secao == SECAO_PESQUISA:
 
-    busca = st.text_input(
-        "Digite o nome ou CPF do tutor",
-        placeholder="Ex.: Maria ou 123.456.789-00",
-        key="pesquisa_tutores"
-    )
+        # ==========================================
+        # PESQUISA DE TUTORES
+        # ==========================================
 
-    try:
 
-        termo_busca = busca.strip()
-        cpf_busca = re.sub(r"\D", "", termo_busca)
-
-        with get_engine().connect() as connection:
-
-            consulta = text("""
-                SELECT
-                    id_tutor AS "Código",
-                    nome AS "Nome",
-                    cpf AS "CPF",
-                    telefone AS "Telefone",
-                    email AS "E-mail",
-                    endereco AS "Endereço"
-                FROM tutores
-                WHERE
-                    :termo = ''
-                    OR nome ILIKE :busca_nome
-                    OR (
-                        :cpf_busca <> ''
-                        AND regexp_replace(
-                            COALESCE(cpf, ''),
-                            '[^0-9]',
-                            '',
-                            'g'
-                        ) LIKE :busca_cpf
-                    )
-                ORDER BY nome
-            """)
-
-            resultado = connection.execute(
-                consulta,
-                {
-                    "termo": termo_busca,
-                    "busca_nome": f"%{termo_busca}%",
-                    "cpf_busca": cpf_busca,
-                    "busca_cpf": f"%{cpf_busca}%"
-                }
-            )
-
-            dados = pd.DataFrame(
-                resultado.fetchall(),
-                columns=resultado.keys()
-            )
-
-        st.subheader("Tutores cadastrados")
-
-        st.metric(
-            "Total de tutores encontrados",
-            len(dados)
+        busca = st.text_input(
+            "Digite o nome ou CPF do tutor",
+            placeholder="Ex.: Maria ou 123.456.789-00",
+            key="pesquisa_tutores"
         )
 
-        if not dados.empty:
+        try:
 
-            st.dataframe(
-                dados,
-                use_container_width=True,
-                hide_index=True
-            )
+            termo_busca = busca.strip()
+            cpf_busca = re.sub(r"\D", "", termo_busca)
 
-        else:
+            with get_engine().connect() as connection:
 
-            st.info(
-                "Nenhum tutor encontrado com os dados informados."
-            )
-
-    except Exception as erro:
-
-        st.error(
-            f"Não foi possível consultar os tutores: {erro}"
-        )
-
-    st.divider()
-
-    # ==========================================
-    # EDIÇÃO DE TUTORES
-    # ==========================================
-
-    st.subheader("✏️ Editar tutor")
-
-    st.write(
-        "Pesquise pelo nome ou CPF diretamente na lista "
-        "e selecione um tutor para carregar seus dados."
-    )
-
-    try:
-
-        with get_engine().connect() as connection:
-
-            tutores_edicao = connection.execute(
-                text("""
+                consulta = text("""
                     SELECT
-                        id_tutor,
-                        nome,
-                        cpf
+                        id_tutor AS "Código",
+                        nome AS "Nome",
+                        cpf AS "CPF",
+                        telefone AS "Telefone",
+                        email AS "E-mail",
+                        endereco AS "Endereço"
                     FROM tutores
+                    WHERE
+                        :termo = ''
+                        OR nome ILIKE :busca_nome
+                        OR (
+                            :cpf_busca <> ''
+                            AND regexp_replace(
+                                COALESCE(cpf, ''),
+                                '[^0-9]',
+                                '',
+                                'g'
+                            ) LIKE :busca_cpf
+                        )
                     ORDER BY nome
                 """)
-            ).mappings().all()
 
-        opcoes_tutores = {
-            tutor["id_tutor"]: (
-                f'{tutor["nome"]} — CPF: '
-                f'{formatar_cpf(tutor["cpf"]) if tutor["cpf"] else "Não informado"} '
-                f'— Código {tutor["id_tutor"]}'
-            )
-            for tutor in tutores_edicao
-        }
+                resultado = connection.execute(
+                    consulta,
+                    {
+                        "termo": termo_busca,
+                        "busca_nome": f"%{termo_busca}%",
+                        "cpf_busca": cpf_busca,
+                        "busca_cpf": f"%{cpf_busca}%"
+                    }
+                )
 
-        # ==========================================
-        # PROTEÇÃO CONTRA SELEÇÃO ANTIGA OU INVÁLIDA
-        # ==========================================
+                dados = pd.DataFrame(
+                    resultado.fetchall(),
+                    columns=resultado.keys()
+                )
 
-        selecao_atual = st.session_state.get(
-            "editar_tutor_selecionado"
-        )
+            st.subheader("Tutores cadastrados")
 
-        selecao_id = obter_id_tutor_valido(selecao_atual)
-
-        if (
-            selecao_atual is not None
-            and (
-                selecao_id is None
-                or selecao_id not in opcoes_tutores
-            )
-        ):
-
-            st.session_state.pop(
-                "editar_tutor_selecionado", None
+            st.metric(
+                "Total de tutores encontrados",
+                len(dados)
             )
 
-            st.session_state.pop(
-                "editar_tutor_carregado_id", None
-            )
+            if not dados.empty:
 
-            st.session_state.pop(
-                "editar_tutor_nome", None
-            )
+                dados_exibicao = dados.copy()
 
-            st.session_state.pop(
-                "editar_tutor_cpf", None
-            )
+                dados_exibicao["CPF"] = dados_exibicao["CPF"].map(
+                    lambda valor: formatar_cpf(valor)
+                    if isinstance(valor, str) and valor
+                    else valor
+                )
 
-            st.session_state.pop(
-                "editar_tutor_telefone", None
-            )
-
-            st.session_state.pop(
-                "editar_tutor_tipo_telefone", None
-            )
-
-            st.session_state.pop(
-                "editar_tutor_email", None
-            )
-
-            st.session_state.pop(
-                "editar_tutor_endereco", None
-            )
-
-        if not tutores_edicao:
-
-            st.info(
-                "Ainda não existem tutores cadastrados."
-            )
-
-        else:
-
-            st.selectbox(
-                "Selecione o tutor",
-                options=[None] + list(opcoes_tutores.keys()),
-                format_func=lambda tutor_id: (
-                    "Escolha um tutor..."
-                    if tutor_id is None
-                    else opcoes_tutores[tutor_id]
-                ),
-                key="editar_tutor_selecionado",
-                on_change=carregar_tutor_edicao
-            )
-
-        if st.session_state.get("erro_carregar_edicao"):
-
-            st.error(
-                "Não foi possível carregar os dados do tutor: "
-                + st.session_state["erro_carregar_edicao"]
-            )
-
-            st.session_state.pop("erro_carregar_edicao", None)
-
-        # Obtém novamente o ID e valida antes de continuar.
-
-        tutor_selecionado = obter_id_tutor_valido(
-            st.session_state.get("editar_tutor_selecionado")
-        )
-
-        # FORMULÁRIO DE EDIÇÃO
-
-        if tutor_selecionado is not None:
-
-            if st.session_state.get(
-                "editar_tutor_carregado_id"
-            ) == tutor_selecionado:
-
-                st.markdown("#### Dados do tutor")
+                dados_exibicao["Telefone"] = dados_exibicao["Telefone"].map(
+                    lambda valor: formatar_telefone(valor)
+                    if isinstance(valor, str) and valor
+                    else valor
+                )
 
                 st.caption(
-                    "Altere as informações desejadas e salve as alterações."
+                    "Clique em uma linha da tabela para selecioná-la e, "
+                    "depois, em Editar para alterar os dados."
                 )
 
-                # NOME
-
-                nome_edicao = st.text_input(
-                    rotulo_com_validacao(
-                        "Nome completo *",
-                        validar_nome(
-                            st.session_state.get(
-                                "editar_tutor_nome", ""
-                            )
+                evento = st.dataframe(
+                    dados_exibicao,
+                    use_container_width=True,
+                    hide_index=True,
+                    on_select="rerun",
+                    selection_mode="single-row",
+                    column_config={
+                        "Código": st.column_config.NumberColumn(
+                            "Código",
+                            format="%d",
+                            width="small"
                         )
-                    ),
-                    placeholder="Ex.: Maria Silva",
-                    max_chars=100,
-                    key="editar_tutor_nome",
-                    live="0ms",
-                    on_change=limpar_nome_digitado,
-                    args=("editar_tutor_nome",)
+                    }
                 )
 
-                nome_edicao_limpo = normalizar_iniciais(
-                    nome_edicao
-                )
+                linhas_selecionadas = list(evento.selection.rows)
 
-                if (
-                    nome_edicao_limpo
-                    and not validar_nome(nome_edicao_limpo)
-                ):
+                if linhas_selecionadas and linhas_selecionadas[0] < len(dados):
 
-                    aplicar_estilo_campo_invalido([
-                        "editar_tutor_nome"
-                    ])
+                    registro = dados.iloc[linhas_selecionadas[0]]
 
-                    st.error(
-                        "Informe o nome e o sobrenome do tutor."
+                    st.button(
+                        f"✏️ Editar {registro['Nome']}",
+                        type="primary",
+                        on_click=abrir_edicao_tutor,
+                        args=(int(registro["Código"]),),
+                        key="btn_editar_tutor"
                     )
 
-                # CPF
+            else:
 
-                cpf_edicao = st.text_input(
-                    rotulo_com_validacao(
-                        "CPF",
-                        len(re.sub(
-                            r"\D", "",
-                            st.session_state.get(
-                                "editar_tutor_cpf", ""
-                            )
-                        )) == 11
-                        and validar_cpf(
-                            st.session_state.get(
-                                "editar_tutor_cpf", ""
-                            )
-                        )
-                    ),
-                    placeholder="000.000.000-00",
-                    help="Campo opcional. Digite os 11 números do CPF.",
-                    key="editar_tutor_cpf",
-                    max_chars=14,
-                    live="0ms",
-                    on_change=aplicar_mascara_cpf_edicao
+                st.info(
+                    "Nenhum tutor encontrado com os dados informados."
                 )
 
-                cpf_edicao_numeros = re.sub(
-                    r"\D", "", cpf_edicao
-                )[:11]
+        except Exception as erro:
 
-                if (
-                    len(cpf_edicao_numeros) == 11
-                    and not validar_cpf(cpf_edicao_numeros)
-                ):
+            st.error(
+                f"Não foi possível consultar os tutores: {erro}"
+            )
 
-                    aplicar_estilo_campo_invalido([
-                        "editar_tutor_cpf"
-                    ])
+    if secao == SECAO_EDICAO:
 
-                    st.error(
-                        "CPF inválido. Confira os números digitados."
+        # ==========================================
+        # EDIÇÃO DE TUTORES
+        # ==========================================
+
+
+        st.write(
+            "Pesquise pelo nome ou CPF diretamente na lista "
+            "e selecione um tutor para carregar seus dados."
+        )
+
+        try:
+
+            with get_engine().connect() as connection:
+
+                tutores_edicao = connection.execute(
+                    text("""
+                        SELECT
+                            id_tutor,
+                            nome,
+                            cpf
+                        FROM tutores
+                        ORDER BY nome
+                    """)
+                ).mappings().all()
+
+            opcoes_tutores = {
+                tutor["id_tutor"]: (
+                    f'{tutor["nome"]} — CPF: '
+                    f'{formatar_cpf(tutor["cpf"]) if tutor["cpf"] else "Não informado"} '
+                    f'— Código {tutor["id_tutor"]}'
+                )
+                for tutor in tutores_edicao
+            }
+
+            # ==========================================
+            # PROTEÇÃO CONTRA SELEÇÃO ANTIGA OU INVÁLIDA
+            # ==========================================
+
+            selecao_atual = st.session_state.get(
+                "editar_tutor_selecionado"
+            )
+
+            selecao_id = obter_id_tutor_valido(selecao_atual)
+
+            if (
+                selecao_atual is not None
+                and (
+                    selecao_id is None
+                    or selecao_id not in opcoes_tutores
+                )
+            ):
+
+                st.session_state.pop(
+                    "editar_tutor_selecionado", None
+                )
+
+                st.session_state.pop(
+                    "editar_tutor_carregado_id", None
+                )
+
+                st.session_state.pop(
+                    "editar_tutor_nome", None
+                )
+
+                st.session_state.pop(
+                    "editar_tutor_cpf", None
+                )
+
+                st.session_state.pop(
+                    "editar_tutor_telefone", None
+                )
+
+                st.session_state.pop(
+                    "editar_tutor_tipo_telefone", None
+                )
+
+                st.session_state.pop(
+                    "editar_tutor_email", None
+                )
+
+                st.session_state.pop(
+                    "editar_tutor_endereco", None
+                )
+
+            if not tutores_edicao:
+
+                st.info(
+                    "Ainda não existem tutores cadastrados."
+                )
+
+            else:
+
+                st.selectbox(
+                    "Selecione o tutor",
+                    options=[None] + list(opcoes_tutores.keys()),
+                    format_func=lambda tutor_id: (
+                        "Escolha um tutor..."
+                        if tutor_id is None
+                        else opcoes_tutores[tutor_id]
+                    ),
+                    key="editar_tutor_selecionado",
+                    on_change=carregar_tutor_edicao
+                )
+
+            if st.session_state.get("erro_carregar_edicao"):
+
+                st.error(
+                    "Não foi possível carregar os dados do tutor: "
+                    + st.session_state["erro_carregar_edicao"]
+                )
+
+                st.session_state.pop("erro_carregar_edicao", None)
+
+            # Obtém novamente o ID e valida antes de continuar.
+
+            tutor_selecionado = obter_id_tutor_valido(
+                st.session_state.get("editar_tutor_selecionado")
+            )
+
+            # FORMULÁRIO DE EDIÇÃO
+
+            if tutor_selecionado is not None:
+
+                if st.session_state.get(
+                    "editar_tutor_carregado_id"
+                ) == tutor_selecionado:
+
+                    st.markdown("#### Dados do tutor")
+
+                    st.caption(
+                        "Altere as informações desejadas e salve as alterações."
                     )
 
-                # TELEFONE
+                    # NOME
 
-                telefone_edicao = st.text_input(
-                    rotulo_com_validacao(
-                        "Número de telefone *",
-                        (
-                            len(re.sub(
-                                r"\D", "",
+                    nome_edicao = st.text_input(
+                        rotulo_com_validacao(
+                            "Nome completo *",
+                            validar_nome(
                                 st.session_state.get(
-                                    "editar_tutor_telefone", ""
+                                    "editar_tutor_nome", ""
                                 )
-                            )) in (10, 11)
-                            and st.session_state.get(
-                                "editar_tutor_tipo_telefone", ""
-                            ) in ("Telefone", "Celular")
-                            and validar_telefone(
-                                st.session_state.get(
-                                    "editar_tutor_telefone", ""
-                                ),
-                                st.session_state.get(
-                                    "editar_tutor_tipo_telefone", ""
-                                )
                             )
-                        )
-                    ),
-                    placeholder="(19) 99999-9999",
-                    help="Digite os números do telefone ou celular.",
-                    key="editar_tutor_telefone",
-                    max_chars=14,
-                    live="0ms",
-                    on_change=identificar_telefone_edicao
-                )
-
-                telefone_edicao_numeros = re.sub(
-                    r"\D", "", telefone_edicao
-                )
-
-                tipo_telefone_edicao = st.selectbox(
-                    "Tipo *",
-                    options=["", "Telefone", "Celular"],
-                    format_func=lambda tipo: (
-                        "Selecione o tipo"
-                        if tipo == ""
-                        else tipo
-                    ),
-                    key="editar_tutor_tipo_telefone"
-                )
-
-                telefone_edicao_valido = (
-                    len(telefone_edicao_numeros) in (10, 11)
-                    and tipo_telefone_edicao in (
-                        "Telefone", "Celular"
+                        ),
+                        placeholder="Ex.: Maria Silva",
+                        max_chars=100,
+                        key="editar_tutor_nome",
+                        live="0ms",
+                        on_change=limpar_nome_digitado,
+                        args=("editar_tutor_nome",)
                     )
-                    and validar_telefone(
-                        telefone_edicao,
-                        tipo_telefone_edicao
-                    )
-                )
-
-                if (
-                    len(telefone_edicao_numeros) >= 10
-                    and not telefone_edicao_valido
-                ):
-
-                    aplicar_estilo_campo_invalido([
-                        "editar_tutor_telefone"
-                    ])
-
-                    st.error(
-                        mensagem_erro_telefone(
-                            tipo_telefone_edicao
-                        )
-                    )
-
-                # E-MAIL
-
-                email_edicao = st.text_input(
-                    rotulo_com_validacao(
-                        "E-mail",
-                        (
-                            bool(st.session_state.get(
-                                "editar_tutor_email", ""
-                            ).strip())
-                            and validar_email(
-                                st.session_state.get(
-                                    "editar_tutor_email", ""
-                                ).strip()
-                            )
-                        )
-                    ),
-                    placeholder="exemplo@email.com",
-                    help=(
-                        "Campo opcional. A validação verifica o formato "
-                        "do endereço, não sua existência."
-                    ),
-                    max_chars=150,
-                    key="editar_tutor_email",
-                    live="0ms",
-                    on_change=normalizar_email_digitado,
-                    args=("editar_tutor_email",)
-                )
-
-                email_edicao_limpo = email_edicao.strip().lower()
-
-                email_edicao_valido = (
-                    not email_edicao_limpo
-                    or validar_email(email_edicao_limpo)
-                )
-
-                if (
-                    email_edicao_limpo
-                    and not email_edicao_valido
-                ):
-
-                    aplicar_estilo_campo_invalido([
-                        "editar_tutor_email"
-                    ])
-
-                    st.error(
-                        "E-mail inválido. Confira o endereço digitado."
-                    )
-
-                # ENDEREÇO
-
-                endereco_edicao = st.text_input(
-                    "Endereço",
-                    max_chars=200,
-                    key="editar_tutor_endereco",
-                    on_change=normalizar_endereco_digitado,
-                    args=("editar_tutor_endereco",)
-                )
-
-                st.caption("* Campos obrigatórios")
-
-                st.divider()
-
-                coluna_salvar, coluna_cancelar = st.columns(2)
-
-                with coluna_salvar:
-
-                    salvar_edicao = st.button(
-                        "Salvar alterações",
-                        use_container_width=True,
-                        type="primary"
-                    )
-
-                with coluna_cancelar:
-
-                    cancelar_edicao = st.button(
-                        "Cancelar",
-                        use_container_width=True
-                    )
-
-                # CANCELAR EDIÇÃO
-
-                if cancelar_edicao:
-
-                    limpar_tutor_edicao()
-                    st.rerun()
-
-                # SALVAR ALTERAÇÕES
-
-                if salvar_edicao:
 
                     nome_edicao_limpo = normalizar_iniciais(
                         nome_edicao
+                    )
+
+                    if (
+                        nome_edicao_limpo
+                        and not validar_nome(nome_edicao_limpo)
+                    ):
+
+                        aplicar_estilo_campo_invalido([
+                            "editar_tutor_nome"
+                        ])
+
+                        st.error(
+                            "Informe o nome e o sobrenome do tutor."
+                        )
+
+                    # CPF
+
+                    cpf_edicao = st.text_input(
+                        rotulo_com_validacao(
+                            "CPF",
+                            len(re.sub(
+                                r"\D", "",
+                                st.session_state.get(
+                                    "editar_tutor_cpf", ""
+                                )
+                            )) == 11
+                            and validar_cpf(
+                                st.session_state.get(
+                                    "editar_tutor_cpf", ""
+                                )
+                            )
+                        ),
+                        placeholder="000.000.000-00",
+                        help="Campo opcional. Digite os 11 números do CPF.",
+                        key="editar_tutor_cpf",
+                        max_chars=14,
+                        live="0ms",
+                        on_change=aplicar_mascara_cpf_edicao
                     )
 
                     cpf_edicao_numeros = re.sub(
                         r"\D", "", cpf_edicao
                     )[:11]
 
+                    if (
+                        len(cpf_edicao_numeros) == 11
+                        and not validar_cpf(cpf_edicao_numeros)
+                    ):
+
+                        aplicar_estilo_campo_invalido([
+                            "editar_tutor_cpf"
+                        ])
+
+                        st.error(
+                            "CPF inválido. Confira os números digitados."
+                        )
+
+                    # TELEFONE
+
+                    telefone_edicao = st.text_input(
+                        rotulo_com_validacao(
+                            "Número de telefone *",
+                            (
+                                len(re.sub(
+                                    r"\D", "",
+                                    st.session_state.get(
+                                        "editar_tutor_telefone", ""
+                                    )
+                                )) in (10, 11)
+                                and st.session_state.get(
+                                    "editar_tutor_tipo_telefone", ""
+                                ) in ("Telefone", "Celular")
+                                and validar_telefone(
+                                    st.session_state.get(
+                                        "editar_tutor_telefone", ""
+                                    ),
+                                    st.session_state.get(
+                                        "editar_tutor_tipo_telefone", ""
+                                    )
+                                )
+                            )
+                        ),
+                        placeholder="(19) 99999-9999",
+                        help="Digite os números do telefone ou celular.",
+                        key="editar_tutor_telefone",
+                        max_chars=14,
+                        live="0ms",
+                        on_change=identificar_telefone_edicao
+                    )
+
                     telefone_edicao_numeros = re.sub(
                         r"\D", "", telefone_edicao
                     )
 
-                    email_edicao_limpo = (
-                        email_edicao.strip().lower()
+                    tipo_telefone_edicao = st.selectbox(
+                        "Tipo *",
+                        options=["", "Telefone", "Celular"],
+                        format_func=lambda tipo: (
+                            "Selecione o tipo"
+                            if tipo == ""
+                            else tipo
+                        ),
+                        key="editar_tutor_tipo_telefone"
                     )
 
-                    endereco_edicao_limpo = normalizar_iniciais(
-                        endereco_edicao
-                    )
-
-                    if not nome_edicao_limpo:
-
-                        st.error("Informe o nome do tutor.")
-
-                    elif not validar_nome(nome_edicao_limpo):
-
-                        st.error(
-                            "Informe o nome e o sobrenome do tutor."
+                    telefone_edicao_valido = (
+                        len(telefone_edicao_numeros) in (10, 11)
+                        and tipo_telefone_edicao in (
+                            "Telefone", "Celular"
                         )
+                        and validar_telefone(
+                            telefone_edicao,
+                            tipo_telefone_edicao
+                        )
+                    )
 
-                    elif not telefone_edicao_numeros:
+                    if (
+                        len(telefone_edicao_numeros) >= 10
+                        and not telefone_edicao_valido
+                    ):
 
-                        st.error("Informe o telefone do tutor.")
-
-                    elif len(telefone_edicao_numeros) not in (10, 11):
+                        aplicar_estilo_campo_invalido([
+                            "editar_tutor_telefone"
+                        ])
 
                         st.error(
                             mensagem_erro_telefone(
@@ -1408,182 +1348,315 @@ def render_tutores():
                             )
                         )
 
-                    elif tipo_telefone_edicao not in (
-                        "Telefone", "Celular"
-                    ):
+                    # E-MAIL
 
-                        st.error("Selecione o tipo de telefone.")
-
-                    elif not validar_telefone(
-                        telefone_edicao,
-                        tipo_telefone_edicao
-                    ):
-
-                        st.error(
-                            mensagem_erro_telefone(
-                                tipo_telefone_edicao
+                    email_edicao = st.text_input(
+                        rotulo_com_validacao(
+                            "E-mail",
+                            (
+                                bool(st.session_state.get(
+                                    "editar_tutor_email", ""
+                                ).strip())
+                                and validar_email(
+                                    st.session_state.get(
+                                        "editar_tutor_email", ""
+                                    ).strip()
+                                )
                             )
-                        )
+                        ),
+                        placeholder="exemplo@email.com",
+                        help=(
+                            "Campo opcional. A validação verifica o formato "
+                            "do endereço, não sua existência."
+                        ),
+                        max_chars=150,
+                        key="editar_tutor_email",
+                        live="0ms",
+                        on_change=normalizar_email_digitado,
+                        args=("editar_tutor_email",)
+                    )
 
-                    elif cpf_edicao.strip() and (
-                        len(cpf_edicao_numeros) != 11
-                        or not validar_cpf(cpf_edicao_numeros)
-                    ):
+                    email_edicao_limpo = email_edicao.strip().lower()
 
-                        st.error("Corrija o CPF antes de salvar.")
+                    email_edicao_valido = (
+                        not email_edicao_limpo
+                        or validar_email(email_edicao_limpo)
+                    )
 
-                    elif (
+                    if (
                         email_edicao_limpo
-                        and not validar_email(email_edicao_limpo)
+                        and not email_edicao_valido
                     ):
 
-                        st.error("Corrija o e-mail antes de salvar.")
+                        aplicar_estilo_campo_invalido([
+                            "editar_tutor_email"
+                        ])
 
-                    else:
+                        st.error(
+                            "E-mail inválido. Confira o endereço digitado."
+                        )
 
-                        try:
+                    # ENDEREÇO
 
-                            atualizacao_realizada = False
-                            cpf_duplicado = False
+                    endereco_edicao = st.text_input(
+                        "Endereço",
+                        max_chars=200,
+                        key="editar_tutor_endereco",
+                        on_change=normalizar_endereco_digitado,
+                        args=("editar_tutor_endereco",)
+                    )
 
-                            # Confirma que o identificador é válido
-                            # antes de executar qualquer consulta SQL.
+                    st.caption("* Campos obrigatórios")
 
-                            id_para_atualizar = obter_id_tutor_valido(
-                                tutor_selecionado
+                    st.divider()
+
+                    coluna_salvar, coluna_cancelar = st.columns(2)
+
+                    with coluna_salvar:
+
+                        salvar_edicao = st.button(
+                            "Salvar alterações",
+                            use_container_width=True,
+                            type="primary"
+                        )
+
+                    with coluna_cancelar:
+
+                        cancelar_edicao = st.button(
+                            "Cancelar",
+                            use_container_width=True
+                        )
+
+                    # CANCELAR EDIÇÃO
+
+                    if cancelar_edicao:
+
+                        limpar_tutor_edicao()
+                        st.rerun()
+
+                    # SALVAR ALTERAÇÕES
+
+                    if salvar_edicao:
+
+                        nome_edicao_limpo = normalizar_iniciais(
+                            nome_edicao
+                        )
+
+                        cpf_edicao_numeros = re.sub(
+                            r"\D", "", cpf_edicao
+                        )[:11]
+
+                        telefone_edicao_numeros = re.sub(
+                            r"\D", "", telefone_edicao
+                        )
+
+                        email_edicao_limpo = (
+                            email_edicao.strip().lower()
+                        )
+
+                        endereco_edicao_limpo = normalizar_iniciais(
+                            endereco_edicao
+                        )
+
+                        if not nome_edicao_limpo:
+
+                            st.error("Informe o nome do tutor.")
+
+                        elif not validar_nome(nome_edicao_limpo):
+
+                            st.error(
+                                "Informe o nome e o sobrenome do tutor."
                             )
 
-                            if id_para_atualizar is None:
+                        elif not telefone_edicao_numeros:
 
-                                st.error(
-                                    "A seleção do tutor é inválida. "
-                                    "Selecione novamente o tutor."
+                            st.error("Informe o telefone do tutor.")
+
+                        elif len(telefone_edicao_numeros) not in (10, 11):
+
+                            st.error(
+                                mensagem_erro_telefone(
+                                    tipo_telefone_edicao
+                                )
+                            )
+
+                        elif tipo_telefone_edicao not in (
+                            "Telefone", "Celular"
+                        ):
+
+                            st.error("Selecione o tipo de telefone.")
+
+                        elif not validar_telefone(
+                            telefone_edicao,
+                            tipo_telefone_edicao
+                        ):
+
+                            st.error(
+                                mensagem_erro_telefone(
+                                    tipo_telefone_edicao
+                                )
+                            )
+
+                        elif cpf_edicao.strip() and (
+                            len(cpf_edicao_numeros) != 11
+                            or not validar_cpf(cpf_edicao_numeros)
+                        ):
+
+                            st.error("Corrija o CPF antes de salvar.")
+
+                        elif (
+                            email_edicao_limpo
+                            and not validar_email(email_edicao_limpo)
+                        ):
+
+                            st.error("Corrija o e-mail antes de salvar.")
+
+                        else:
+
+                            try:
+
+                                atualizacao_realizada = False
+                                cpf_duplicado = False
+
+                                # Confirma que o identificador é válido
+                                # antes de executar qualquer consulta SQL.
+
+                                id_para_atualizar = obter_id_tutor_valido(
+                                    tutor_selecionado
                                 )
 
-                            else:
-
-                                # A transação começa aqui.
-
-                                with get_engine().begin() as connection:
-
-                                    if cpf_edicao_numeros:
-
-                                        cpf_existente = connection.execute(
-                                            text("""
-                                                SELECT id_tutor
-                                                FROM tutores
-                                                WHERE cpf = :cpf
-                                                AND id_tutor <> :id
-                                            """),
-                                            {
-                                                "cpf": cpf_edicao_numeros,
-                                                "id": id_para_atualizar
-                                            }
-                                        ).first()
-
-                                    else:
-
-                                        cpf_existente = None
-
-                                    if cpf_existente:
-
-                                        cpf_duplicado = True
-
-                                    else:
-
-                                        resultado_update = connection.execute(
-                                            text("""
-                                                UPDATE tutores
-                                                SET
-                                                    nome = :nome,
-                                                    cpf = :cpf,
-                                                    telefone = :telefone,
-                                                    email = :email,
-                                                    endereco = :endereco
-                                                WHERE id_tutor = :id
-                                            """),
-                                            {
-                                                "nome": nome_edicao_limpo,
-                                                "cpf": (
-                                                    cpf_edicao_numeros or None
-                                                ),
-                                                "telefone": formatar_telefone(
-                                                    telefone_edicao_numeros
-                                                ),
-                                                "email": (
-                                                    email_edicao_limpo or None
-                                                ),
-                                                "endereco": (
-                                                    endereco_edicao_limpo or None
-                                                ),
-                                                "id": id_para_atualizar
-                                            }
-                                        )
-
-                                        atualizacao_realizada = (
-                                            resultado_update.rowcount == 1
-                                        )
-
-                                # A transação já foi concluída.
-                                # Agora podemos atualizar a interface.
-
-                                if cpf_duplicado:
+                                if id_para_atualizar is None:
 
                                     st.error(
-                                        "Este CPF já está cadastrado "
-                                        "para outro tutor."
+                                        "A seleção do tutor é inválida. "
+                                        "Selecione novamente o tutor."
                                     )
-
-                                elif atualizacao_realizada:
-
-                                    st.session_state[
-                                        "tutor_editado"
-                                    ] = True
-
-                                    limpar_tutor_edicao()
-
-                                    st.rerun()
 
                                 else:
 
-                                    st.error(
-                                        "Nenhum registro foi atualizado. "
-                                        "Verifique se o tutor ainda existe "
-                                        "no banco de dados."
-                                    )
+                                    # A transação começa aqui.
 
-                        except IntegrityError:
+                                    with get_engine().begin() as connection:
 
-                            st.error(
-                                "Não foi possível atualizar. "
-                                "Verifique se o CPF já está registrado."
-                            )
+                                        if cpf_edicao_numeros:
 
-                        except Exception as erro:
+                                            cpf_existente = connection.execute(
+                                                text("""
+                                                    SELECT id_tutor
+                                                    FROM tutores
+                                                    WHERE cpf = :cpf
+                                                    AND id_tutor <> :id
+                                                """),
+                                                {
+                                                    "cpf": cpf_edicao_numeros,
+                                                    "id": id_para_atualizar
+                                                }
+                                            ).first()
 
-                            st.error(
-                                f"Não foi possível atualizar o tutor: {erro}"
-                            )
+                                        else:
 
-            else:
+                                            cpf_existente = None
 
-                st.info(
-                    "Os dados do tutor estão sendo carregados. "
-                    "Selecione novamente caso necessário."
-                )
+                                        if cpf_existente:
 
-    except Exception as erro:
+                                            cpf_duplicado = True
 
-        st.error(
-            f"Não foi possível carregar a lista de tutores: {erro}"
-        )
+                                        else:
 
-    # ==========================================
-    # MENSAGEM DE SUCESSO DA EDIÇÃO
-    # ==========================================
+                                            resultado_update = connection.execute(
+                                                text("""
+                                                    UPDATE tutores
+                                                    SET
+                                                        nome = :nome,
+                                                        cpf = :cpf,
+                                                        telefone = :telefone,
+                                                        email = :email,
+                                                        endereco = :endereco
+                                                    WHERE id_tutor = :id
+                                                """),
+                                                {
+                                                    "nome": nome_edicao_limpo,
+                                                    "cpf": (
+                                                        cpf_edicao_numeros or None
+                                                    ),
+                                                    "telefone": formatar_telefone(
+                                                        telefone_edicao_numeros
+                                                    ),
+                                                    "email": (
+                                                        email_edicao_limpo or None
+                                                    ),
+                                                    "endereco": (
+                                                        endereco_edicao_limpo or None
+                                                    ),
+                                                    "id": id_para_atualizar
+                                                }
+                                            )
 
-    if st.session_state.get("tutor_editado", False):
+                                            atualizacao_realizada = (
+                                                resultado_update.rowcount == 1
+                                            )
 
-        st.success("Dados do tutor atualizados com sucesso!")
+                                    # A transação já foi concluída.
+                                    # Agora podemos atualizar a interface.
 
-        st.session_state["tutor_editado"] = False
+                                    if cpf_duplicado:
+
+                                        st.error(
+                                            "Este CPF já está cadastrado "
+                                            "para outro tutor."
+                                        )
+
+                                    elif atualizacao_realizada:
+
+                                        st.session_state[
+                                            "tutor_editado"
+                                        ] = True
+
+                                        limpar_tutor_edicao()
+
+                                        st.rerun()
+
+                                    else:
+
+                                        st.error(
+                                            "Nenhum registro foi atualizado. "
+                                            "Verifique se o tutor ainda existe "
+                                            "no banco de dados."
+                                        )
+
+                            except IntegrityError:
+
+                                st.error(
+                                    "Não foi possível atualizar. "
+                                    "Verifique se o CPF já está registrado."
+                                )
+
+                            except Exception as erro:
+
+                                st.error(
+                                    f"Não foi possível atualizar o tutor: {erro}"
+                                )
+
+                else:
+
+                    st.info(
+                        "Os dados do tutor estão sendo carregados. "
+                        "Selecione novamente caso necessário."
+                    )
+
+        except Exception as erro:
+
+            st.error(
+                f"Não foi possível carregar a lista de tutores: {erro}"
+            )
+
+        # ==========================================
+        # MENSAGEM DE SUCESSO DA EDIÇÃO
+        # ==========================================
+
+        if st.session_state.get("tutor_editado", False):
+
+            st.success("Dados do tutor atualizados com sucesso!")
+
+            st.session_state["tutor_editado"] = False
+

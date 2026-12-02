@@ -8,6 +8,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from database import get_engine
+from ui import cabecalho_pagina, rotulo_status_consulta
 
 
 # ==========================================
@@ -729,7 +730,7 @@ def render_agenda():
                 if consulta["tipo_consulta"] == "INICIAL"
                 else "Retorno"
             ),
-            "Status": consulta["status"].capitalize()
+            "Status": rotulo_status_consulta(consulta["status"])
         })
 
     df_consultas = pd.DataFrame(dados_tabela)
@@ -1124,14 +1125,11 @@ def render_agenda():
 
 def render_consultas():
 
-    st.title("📅 Gestão de Consultas")
-
-    st.write(
-        "Gerencie os agendamentos, consultas iniciais e retornos "
-        "da clínica veterinária."
+    cabecalho_pagina(
+        "📅",
+        "Consultas",
+        "Gerencie os agendamentos, consultas iniciais e retornos da clínica."
     )
-
-    st.divider()
 
     # --------------------------------------
     # INDICADORES
